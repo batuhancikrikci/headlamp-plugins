@@ -21,6 +21,7 @@ import { useText } from '../../common/i18n';
 import { creationApiVersion, PodMonitor, ServiceMonitor } from '../../resources/crds';
 import { MonitorEndpoint, MonitorNamespaceSelector } from '../../types';
 import { isValidPromDuration } from '../../utils/duration';
+import { Labelled, pickSelector, volatileSelectorKeys } from '../../utils/labelPicking';
 import { ObjectRef, serviceMonitorMatchesService } from '../../utils/relations';
 import { SelectorDisplay, TagList } from '../common/Selectors';
 import {
@@ -32,6 +33,7 @@ import {
 } from './common';
 import { DurationField, FieldRow, FormSection, SelectorEditor, StringListField } from './fields';
 import { FormIssue, issue, Obj, ResourceFormProps } from './ResourceEditorDialog';
+import { TargetLabels } from './TargetLabels';
 import { FormTabs, SummaryList, Wizard } from './Wizard';
 
 export type MonitorKind = 'ServiceMonitor' | 'PodMonitor';
@@ -374,22 +376,13 @@ function MonitorFormInner({
   const nsSel: MonitorNamespaceSelector = spec.namespaceSelector || {};
   const nsMode = nsSel.any ? 'any' : nsSel.matchNames?.length ? 'list' : 'own';
 
+  const [picked, setPicked] = React.useState<Obj | null>(null);
   const pickTarget = (name: string | null) => {
     const target = all?.find(o => o.metadata.name === name);
     if (!target) return;
-    const labels = target.metadata.labels || {};
-    // Prefer stable identity labels over everything the object carries.
-    const preferred = [
-      'app.kubernetes.io/name',
-      'app.kubernetes.io/instance',
-      'app',
-      'k8s-app',
-      'component',
-    ];
-    const chosen = Object.fromEntries(
-      Object.entries(labels).filter(([k]) => preferred.includes(k))
-    );
-    const matchLabels = Object.keys(chosen).length ? chosen : labels;
+    // Labels that select this object and not its neighbours, and survive upgrades.
+    const { matchLabels } = pickSelector(target as Labelled, (all || []) as Labelled[]);
+    setPicked(target);
     const firstPort =
       kind === 'ServiceMonitor'
         ? target.spec?.ports?.find((p: Obj) => p.name)?.name
@@ -477,8 +470,26 @@ function MonitorFormInner({
           />
         )}
       />
+      {picked && (
+        <TargetLabels
+          kind={kind}
+          target={picked}
+          selector={spec.selector}
+          matched={matched}
+          candidates={all || []}
+          onSelector={selector => setSpec({ selector })}
+        />
+      )}
       <Divider />
       <SelectorEditor value={spec.selector} onChange={selector => setSpec({ selector })} />
+      {volatileSelectorKeys(spec.selector?.matchLabels).length > 0 && (
+        <Alert severity="warning">
+          {t(
+            'The selector uses {{keys}}, which change on upgrades: it would then stop matching. Prefer labels that name the application.',
+            { keys: volatileSelectorKeys(spec.selector?.matchLabels).join(', ') }
+          )}
+        </Alert>
+      )}
       <Box>
         <Typography variant="caption" color="text.secondary">
           {t('Matched now')}

@@ -4,6 +4,20 @@ All notable changes to the Monitoring plugin are documented here. The format fol
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the plugin uses
 [semantic versioning](https://semver.org/).
 
+## [0.5.0] — unreleased
+
+### Changed
+
+- The ServiceMonitor and PodMonitor wizards choose a selector that matches only the Service or
+  Pod they start from: its identity labels, plus the labels that tell it apart from the other
+  objects in scope (for example `app.kubernetes.io/component`, which separates the workload and
+  scheduler Services of a KServe LLMInferenceService). Labels that change on upgrades
+  (`helm.sh/chart`, `app.kubernetes.io/version`, `pod-template-hash`, …) are never chosen.
+- The labels of the chosen Service or Pod are shown as chips that add or remove them from the
+  selector. A warning lists other objects the selector also matches, with "Only this Service" (or
+  Pod) to narrow it, and says when they carry the same labels and cannot be told apart. Another
+  warning appears when the selector uses a label that changes on upgrades.
+
 ## [0.4.0] — 2026-11-10
 
 ### Added

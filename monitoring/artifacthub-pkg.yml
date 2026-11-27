@@ -4,7 +4,7 @@ version: 0.4.0
 name: monitoring
 displayName: Monitoring
 createdAt: "2026-11-10T16:45:10Z"
-digest: "0b6d6019cb9042e56b3d78e703ba8bb97cecb070092836644978eb8793fec1ec"
+digest: "45d1f4f590d6c0bf643555d98038622adeaba5afc3f90d3ce86c2d55125430a3"
 description: 'Headlamp plugin for managing kube-prometheus-stack (Prometheus Operator) resources'
 logoPath: docs/logo.png
 license: Apache-2.0
