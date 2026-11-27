@@ -3,6 +3,7 @@
  * Everything here is pure so it can be unit tested.
  */
 import { KubeJson } from '../../resources/types';
+import { splitArgs } from '../../utils/args';
 import { uriScheme } from '../../utils/modelInfo';
 import { parseQuantity } from '../../utils/quantity';
 
@@ -231,11 +232,7 @@ export function resources(form: DeployForm) {
   };
 }
 
-export function splitArgs(args: string): string[] {
-  return (args.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) || []).map(a =>
-    a.replace(/^(['"])(.*)\1$/, '$2')
-  );
-}
+export { splitArgs };
 
 export function llmContainer(form: DeployForm) {
   return {

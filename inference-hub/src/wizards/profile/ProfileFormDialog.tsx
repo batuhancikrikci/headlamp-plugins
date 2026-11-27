@@ -18,6 +18,7 @@ import {
 import React from 'react';
 import { DocsDrawer } from '../../common/docs/DocsDrawer';
 import { t } from '../../common/i18n';
+import { ArgsEditor } from '../../components/common/ArgsEditor';
 import { MultiYamlEditor } from '../../components/common/MultiYamlEditor';
 import { useDefaultNamespace } from '../../hooks/useEndpoints';
 import { useCoreList } from '../../hooks/useLive';
@@ -146,13 +147,13 @@ export function ProfileFormDialog({
               </TextField>
             </Grid>
             <Grid item xs={12}>
-              <TextField
-                fullWidth
+              <ArgsEditor
                 label={t('Extra vLLM arguments')}
-                placeholder="--max-model-len=32768 --enable-prefix-caching --kv-cache-dtype=fp8"
+                target="env"
+                placeholder="--max-model-len=32768"
                 value={form.extraArgs}
-                onChange={e => update({ extraArgs: e.target.value })}
-                {...err('extraArgs')}
+                onChange={extraArgs => update({ extraArgs })}
+                error={!!err('extraArgs').error}
                 helperText={
                   shown.extraArgs
                     ? t(shown.extraArgs)

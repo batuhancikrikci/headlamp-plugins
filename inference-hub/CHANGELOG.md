@@ -4,6 +4,22 @@ All notable changes to the Inference Hub plugin are documented here. The format 
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the plugin uses
 [semantic versioning](https://semver.org/).
 
+## [0.7.0] — unreleased
+
+### Changed
+
+- Extra vLLM and runtime arguments in the deploy wizard, the edit form and the model profile form
+  are a list instead of one text field: type an argument and press Enter to add it as a row
+  (several pasted at once are added one by one, and "--flag value" becomes "--flag=value"); rows
+  can be edited and removed. Warnings point at an argument that is not a flag, a flag given twice
+  and, for `VLLM_ADDITIONAL_ARGS`, a value with a space. The arguments are still stored as one
+  string, shown below the list.
+
+### Fixed
+
+- A quoted value after "=" (for example `--chat-template-kwargs='{"enable_thinking": false}'`)
+  kept its quotes when the arguments of an InferenceService were split.
+
 ## [0.6.1] — 2026-11-11
 
 ### Fixed

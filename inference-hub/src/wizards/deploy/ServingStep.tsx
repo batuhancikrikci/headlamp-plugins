@@ -20,6 +20,7 @@ import {
 import React from 'react';
 import { isServed } from '../../api/discovery';
 import { t } from '../../common/i18n';
+import { ArgsEditor } from '../../components/common/ArgsEditor';
 import { useCoreList, useResourceList } from '../../hooks/useLive';
 import { ProfileJson, summarizeProfile } from '../../resources/profile';
 import { KubeJson } from '../../resources/types';
@@ -347,16 +348,12 @@ export function ServingStep(props: StepProps) {
           />
         </Grid>
         <Grid item xs={12}>
-          <TextField
-            fullWidth
+          <ArgsEditor
             label={form.mode === 'llm' ? t('Extra vLLM arguments') : t('Extra runtime arguments')}
-            placeholder={
-              form.mode === 'llm'
-                ? '--max-model-len=32768 --enable-prefix-caching'
-                : '--max_model_len=8192'
-            }
+            target={form.mode === 'llm' ? 'env' : 'args'}
+            placeholder={form.mode === 'llm' ? '--max-model-len=32768' : '--max_model_len=8192'}
             value={form.extraArgs}
-            onChange={e => update({ extraArgs: e.target.value })}
+            onChange={extraArgs => update({ extraArgs })}
             helperText={
               form.mode === 'llm'
                 ? t(
