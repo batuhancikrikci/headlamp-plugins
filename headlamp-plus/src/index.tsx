@@ -8,6 +8,7 @@ import {
   registerDetailsViewSectionsProcessor,
   registerResourceTableColumnsProcessor,
   registerRoute,
+  registerSidebarEntry,
   registerUIPanel,
 } from '@kinvolk/headlamp-plugin/lib';
 import { ErrorBoundary, withBoundary } from './common/ErrorBoundary';
@@ -19,6 +20,8 @@ import { NamespaceOverview } from './overview/NamespaceOverview';
 import { WorkloadsOverview } from './overview/WorkloadsOverview';
 import { CopyMenu } from './plus/CopyMenu';
 import { HealthChip } from './plus/HealthChip';
+import { PLUS_PAGES, PLUS_PREFIX, PLUS_ROOT, routeNameOf } from './plus/pages';
+import { PlusHome } from './plus/PlusHome';
 import { podTableColumns } from './plus/PodColumns';
 import { READINESS_KINDS, ReadinessSection } from './plus/ReadinessSection';
 import { RevisionsSection } from './plus/RevisionsSection';
@@ -42,6 +45,37 @@ registerRoute({
   sidebar: 'cluster',
   component: withBoundary(ClusterOverview),
 });
+// The "Headlamp Plus" sidebar group: a home page and one entry per page of PLUS_PAGES.
+registerSidebarEntry({
+  parent: null,
+  name: PLUS_ROOT,
+  label: 'Headlamp Plus',
+  url: PLUS_PREFIX,
+  icon: 'mdi:plus-box-multiple-outline',
+});
+registerRoute({
+  path: PLUS_PREFIX,
+  exact: true,
+  name: PLUS_ROOT,
+  sidebar: PLUS_ROOT,
+  component: withBoundary(PlusHome),
+});
+for (const page of PLUS_PAGES) {
+  const name = routeNameOf(page);
+  registerSidebarEntry({
+    parent: PLUS_ROOT,
+    name,
+    label: page.label,
+    url: `${PLUS_PREFIX}/${page.path}`,
+  });
+  registerRoute({
+    path: `${PLUS_PREFIX}/${page.path}`,
+    exact: true,
+    name,
+    sidebar: name,
+    component: withBoundary(page.component),
+  });
+}
 registerRoute({
   path: '/workloads',
   exact: true,
