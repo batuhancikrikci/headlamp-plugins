@@ -17,6 +17,7 @@ import { useOcmList } from '../../hooks/useOcmList';
 import {
   addonDisplayName,
   ClusterManagementAddOnJson,
+  DEFAULT_ADDON_INSTALL_NAMESPACE,
   isV1beta1,
 } from '../../resources/models/addon';
 import {
@@ -42,6 +43,7 @@ export function ImportClusterWizard({ open, onClose }: { open: boolean; onClose:
     name: '',
     labels: {},
     addons: [],
+    installNamespace: DEFAULT_ADDON_INSTALL_NAMESPACE,
   });
   const set = (patch: Partial<ImportClusterState>) => setState(s => ({ ...s, ...patch }));
 
@@ -189,9 +191,13 @@ export function ImportClusterWizard({ open, onClose }: { open: boolean; onClose:
               {!isV1beta1(addonVersion) && state.addons.length > 0 && (
                 <Box sx={{ mt: 2, maxWidth: 420 }}>
                   <TextInput
-                    label={t('Install namespace (optional, addon v1alpha1)')}
+                    label={t('Install namespace (addon v1alpha1)')}
                     value={state.installNamespace}
                     onChange={v => set({ installNamespace: v })}
+                    helperText={t(
+                      'Namespace on the managed cluster for the add-on agents. Left empty, OCM uses {{ns}}.',
+                      { ns: DEFAULT_ADDON_INSTALL_NAMESPACE }
+                    )}
                   />
                 </Box>
               )}

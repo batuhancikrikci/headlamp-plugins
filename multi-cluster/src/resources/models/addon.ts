@@ -51,6 +51,9 @@ export interface ClusterManagementAddOnJson extends KubeJson {
   };
 }
 
+/** Where OCM installs an add-on agent on the managed cluster when nothing else is set. */
+export const DEFAULT_ADDON_INSTALL_NAMESPACE = 'open-cluster-management-agent-addon';
+
 export function isV1beta1(apiVersion: string | undefined): boolean {
   return !!apiVersion && bareVersion(apiVersion) === 'v1beta1';
 }

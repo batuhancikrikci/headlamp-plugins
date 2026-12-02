@@ -34,6 +34,7 @@ import { useOcmList } from '../../hooks/useOcmList';
 import {
   addonDisplayName,
   ClusterManagementAddOnJson,
+  DEFAULT_ADDON_INSTALL_NAMESPACE,
   isV1beta1,
   ManagedClusterAddOnJson,
   newManagedClusterAddOn,
@@ -230,7 +231,9 @@ export function ManageAddonsDialog({ cluster, onClose }: { cluster: string; onCl
     [mcas.items]
   );
   const [selected, setSelected] = React.useState<Set<string> | null>(null);
-  const [installNamespace, setInstallNamespace] = React.useState<string | undefined>();
+  const [installNamespace, setInstallNamespace] = React.useState<string | undefined>(
+    DEFAULT_ADDON_INSTALL_NAMESPACE
+  );
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const apiVersion = chosenApiVersion(availability, crd('ManagedClusterAddOn')) || '';
@@ -323,7 +326,8 @@ export function ManageAddonsDialog({ cluster, onClose }: { cluster: string; onCl
                   value={installNamespace}
                   onChange={setInstallNamespace}
                   helperText={t(
-                    'Only used by addon v1alpha1; prefer AddOnDeploymentConfig.spec.agentInstallNamespace.'
+                    'Namespace on the managed cluster for the add-on agents; left empty, OCM uses {{ns}}. Only used by addon v1alpha1; prefer AddOnDeploymentConfig.spec.agentInstallNamespace.',
+                    { ns: DEFAULT_ADDON_INSTALL_NAMESPACE }
                   )}
                 />
               </Box>

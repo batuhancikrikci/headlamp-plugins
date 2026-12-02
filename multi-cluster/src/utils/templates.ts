@@ -3,6 +3,7 @@
  * cluster or namespace names are hardcoded (the namespace is chosen by the caller).
  */
 import { isNamespacedKind } from '../api/kinds';
+import { DEFAULT_ADDON_INSTALL_NAMESPACE, isV1beta1 } from '../resources/models/addon';
 import { KubeJson } from '../resources/models/common';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -71,8 +72,10 @@ const initialSpecs: Record<string, (apiVersion: string) => Spec | undefined> = {
     automationDef: { name: '', secret: '' },
   }),
   ClusterManagementAddOn: () => ({ addOnMeta: {}, installStrategy: { type: 'Manual' } }),
-  ManagedClusterAddOn: () => ({}),
-  AddOnDeploymentConfig: () => ({}),
+  // The install namespace is written out, so the default is visible; v1beta1 has no such field.
+  ManagedClusterAddOn: apiVersion =>
+    isV1beta1(apiVersion) ? {} : { installNamespace: DEFAULT_ADDON_INSTALL_NAMESPACE },
+  AddOnDeploymentConfig: () => ({ agentInstallNamespace: DEFAULT_ADDON_INSTALL_NAMESPACE }),
 };
 
 /** A new, mostly empty object of the given kind for the create dialogs. */

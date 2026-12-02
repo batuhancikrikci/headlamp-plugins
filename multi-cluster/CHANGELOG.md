@@ -14,6 +14,13 @@ All notable changes to the Multicluster Hub plugin are documented here. The form
   ClusterRole, CustomResourceDefinition, …) are now known, also in the forms and the policy
   templates.
 
+### Changed
+
+- The add-on install namespace is filled in with OCM's default, `open-cluster-management-agent-addon`,
+  in the import wizard, the add-on dialog of a cluster and the new ManagedClusterAddOn (v1alpha1)
+  and AddOnDeploymentConfig forms, instead of being an empty field; cleared, OCM still uses its
+  default.
+
 ## [0.2.1] — 2026-11-11
 
 ### Fixed
