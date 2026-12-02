@@ -1,8 +1,10 @@
 import './common/icons';
 import {
   DefaultDetailsViewSection,
+  DetailsViewDefaultHeaderActions,
   registerAppBarAction,
   registerAppTheme,
+  registerDetailsViewHeaderActionsProcessor,
   registerDetailsViewSectionsProcessor,
   registerResourceTableColumnsProcessor,
   registerRoute,
@@ -17,6 +19,7 @@ import { WorkloadsOverview } from './overview/WorkloadsOverview';
 import { podTableColumns } from './plus/PodColumns';
 import { READINESS_KINDS, ReadinessSection } from './plus/ReadinessSection';
 import { RevisionsSection } from './plus/RevisionsSection';
+import { SafeDeleteButton } from './plus/SafeDeleteButton';
 import { injectGlobalStyles } from './styles';
 import { hideForeignThemeCards, persistTheme, ThemeLock } from './themeLock';
 import { darkTheme, lightTheme } from './themes';
@@ -112,6 +115,18 @@ registerResourceTableColumnsProcessor(function addPodColumns({ id, columns }) {
   const own = podTableColumns() as unknown as typeof columns;
   const ids = new Set(own.map(c => (c as { id?: string }).id));
   return [...columns.filter(c => !ids.has((c as { id?: string }).id ?? '')), ...own];
+});
+
+// Delete asks for the object's name in protected namespaces. Headlamp swaps any action with the
+// DELETE id for its own button, so ours takes another id in the same place.
+registerDetailsViewHeaderActionsProcessor({
+  id: 'headlamp-plus-header-actions',
+  processor: (resource, actions) =>
+    actions.map(action =>
+      action.id === DetailsViewDefaultHeaderActions.DELETE && resource
+        ? { id: 'headlamp-plus-safe-delete', action: SafeDeleteButton }
+        : action
+    ),
 });
 
 /** DOM checks run at most once per animation frame to stay cheap on large tables. */
