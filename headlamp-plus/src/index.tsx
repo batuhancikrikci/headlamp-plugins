@@ -24,6 +24,7 @@ import { NodeDetailJson } from './plus/node';
 import { NodeOverview } from './plus/NodeOverview';
 import { PLUS_PAGES, PLUS_PREFIX, PLUS_ROOT, routeNameOf } from './plus/pages';
 import { PlusHome } from './plus/PlusHome';
+import { plusIcon } from './plus/plusIcon';
 import { podTableColumns } from './plus/PodColumns';
 import { READINESS_KINDS, ReadinessSection } from './plus/ReadinessSection';
 import { RevisionsSection } from './plus/RevisionsSection';
@@ -53,7 +54,7 @@ registerSidebarEntry({
   name: PLUS_ROOT,
   label: 'Headlamp Plus',
   url: PLUS_PREFIX,
-  icon: 'mdi:plus-box-multiple-outline',
+  icon: plusIcon,
 });
 registerRoute({
   path: PLUS_PREFIX,

@@ -22,7 +22,8 @@ All notable changes to the Headlamp Plus plugin are documented here. The format 
 
 - **Warnings panel** at the bottom while a cluster is open: a thin bar with the number of Warning events of the last 15 minutes (read every 15 seconds); opened, it lists them newest first with the object, reason, message and how often they happened. Whether it is open is remembered in the browser.
 
-- **Headlamp Plus menu**: one sidebar group, "Headlamp Plus", holds the pages of the plugin, with a home page (`/headlamp-plus`) that has a card per page.
+- **Headlamp Plus menu**: one sidebar group, "Headlamp Plus", holds the pages of the plugin, with a home page (`/headlamp-plus`) that has a card per page. Its icon is the plugin mark of the
+  Artifact Hub logo, drawn in the single colour of the other sidebar icons.
 
 - **Events explorer** (Headlamp Plus › Events): the events of the whole cluster over the last 15 minutes to 24 hours, filtered by type, namespace and text, with counts, a timeline of warning and normal events, the most frequent reasons, the objects with the most warnings, and the list (newest 500). Kubernetes keeps events for about an hour by default.
 

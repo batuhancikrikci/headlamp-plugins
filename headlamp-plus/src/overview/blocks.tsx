@@ -35,7 +35,8 @@ export function IconBadge({
   tone,
   size = 44,
 }: {
-  icon: string;
+  /** An Iconify id, or an icon object such as the Headlamp Plus mark. */
+  icon: string | React.ComponentProps<typeof Icon>['icon'];
   tone: Tone | 'neutral';
   size?: number;
 }) {

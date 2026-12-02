@@ -6,6 +6,7 @@ import React from 'react';
 import { useHistory } from 'react-router-dom';
 import { cardGrid, IconBadge, pageSx } from '../overview/blocks';
 import { PLUS_PAGES, routeNameOf } from './pages';
+import { plusIcon } from './plusIcon';
 
 export function PlusHome() {
   const history = useHistory();
@@ -15,7 +16,7 @@ export function PlusHome() {
         variant="outlined"
         sx={{ p: 2.5, borderRadius: 2, display: 'flex', gap: 2, alignItems: 'center' }}
       >
-        <IconBadge icon="mdi:plus-box-multiple-outline" tone="primary" size={56} />
+        <IconBadge icon={plusIcon} tone="primary" size={56} />
         <Box>
           <Typography variant="h5" component="h1" sx={{ fontWeight: 700 }}>
             Headlamp Plus
