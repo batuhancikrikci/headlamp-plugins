@@ -4,8 +4,8 @@ version: 0.2.0
 name: headlamp-plus
 displayName: Headlamp Plus
 createdAt: "2026-11-10T22:09:03Z"
-digest: "d1ea1f11417da4bc2c1ec2da71f7cc84588cd8be92a8f27a983c167a65f8ec9b"
-description: "Headlamp Plus: Headlamp's original light and dark themes as the only choices, an English-only UI, cluster, workloads and namespace dashboards with usage trends, readiness, revision and pod usage views, events, images, quotas and recent changes pages, and same-tab OIDC sign-in"
+digest: "f05068c5a12eaff6211e812320c0346db93cf9507eb683875ce736fb4aaec530"
+description: "Headlamp Plus: Headlamp's original light and dark themes as the only choices, an English-only UI, cluster, workloads and namespace dashboards with usage trends, readiness, revision and node views, events, images, quotas, recent changes, storage, network, security, jobs, upgrade readiness and resource efficiency pages, and same-tab OIDC sign-in"
 logoPath: docs/logo.png
 license: Apache-2.0
 category: monitoring-logging

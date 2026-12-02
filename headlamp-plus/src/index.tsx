@@ -20,6 +20,8 @@ import { NamespaceOverview } from './overview/NamespaceOverview';
 import { WorkloadsOverview } from './overview/WorkloadsOverview';
 import { CopyMenu } from './plus/CopyMenu';
 import { HealthChip } from './plus/HealthChip';
+import { NodeDetailJson } from './plus/node';
+import { NodeOverview } from './plus/NodeOverview';
 import { PLUS_PAGES, PLUS_PREFIX, PLUS_ROOT, routeNameOf } from './plus/pages';
 import { PlusHome } from './plus/PlusHome';
 import { podTableColumns } from './plus/PodColumns';
@@ -94,6 +96,7 @@ function sectionId(section: unknown): string | undefined {
 
 const READINESS_SECTION_ID = 'headlamp-plus.readiness';
 const REVISIONS_SECTION_ID = 'headlamp-plus.revisions';
+const NODE_SECTION_ID = 'headlamp-plus.node-overview';
 
 /** Sections this plugin adds to a details page, placed right below the object's metadata. */
 function plusSections(resource: { kind?: string; metadata: { name: string }; jsonData: unknown }) {
@@ -104,6 +107,16 @@ function plusSections(resource: { kind?: string; metadata: { name: string }; jso
       section: (
         <ErrorBoundary>
           <NamespaceOverview namespace={resource.metadata.name} />
+        </ErrorBoundary>
+      ),
+    });
+  }
+  if (resource.kind === 'Node') {
+    added.push({
+      id: NODE_SECTION_ID,
+      section: (
+        <ErrorBoundary>
+          <NodeOverview node={resource.jsonData as NodeDetailJson} />
         </ErrorBoundary>
       ),
     });

@@ -32,6 +32,10 @@ All notable changes to the Headlamp Plus plugin are documented here. The format 
 
 - **Recent changes** (Headlamp Plus › Recent changes): the objects of 16 kinds (workloads, services, configuration, claims, networking, autoscaling, RBAC, namespaces) changed in the last hour, day or week, newest first, with the field manager that changed them (`metadata.managedFields`: kubectl, Helm, Argo CD, a controller…) and whether they were created. Status updates do not count, controller changes can be hidden, and Secrets are not read, because listing them returns their data.
 
+- **Node overview** at the top of each node page: requests, limits and usage against what the node can allocate, pod slots, conditions and failing pods, taints, the heaviest pods and the node's usage trend.
+
+- **Storage, Network, Security, Jobs, Upgrade readiness and Resource efficiency** pages under Headlamp Plus: claims, volumes and storage classes with the fullest volumes; services, endpoints, ingresses and NetworkPolicy coverage; pod isolation findings, Pod Security levels and cluster-admin bindings (Secrets are not read); cron jobs with their runs, missed schedules, failing streaks and runs outlasting their schedule; kubelet version skew, PodDisruptionBudgets that block drains and deprecated APIs still requested; and requested against used CPU and memory per workload, now or over the last 24 hours (no costs).
+
 ## [0.2.0] — 2026-11-10
 
 ### Added

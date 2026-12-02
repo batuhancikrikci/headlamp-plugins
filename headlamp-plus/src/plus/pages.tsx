@@ -4,9 +4,15 @@
  */
 import React from 'react';
 import { ChangesPage } from './ChangesPage';
+import { EfficiencyDashboard } from './EfficiencyDashboard';
 import { EventsPage } from './EventsPage';
 import { ImagesPage } from './ImagesPage';
+import { JobsDashboard } from './JobsDashboard';
+import { NetworkDashboard } from './NetworkDashboard';
 import { QuotasPage } from './QuotasPage';
+import { SecurityDashboard } from './SecurityDashboard';
+import { StorageDashboard } from './StorageDashboard';
+import { UpgradeDashboard } from './UpgradeDashboard';
 
 export interface PlusPage {
   /** Path segment under /headlamp-plus. */
@@ -48,6 +54,48 @@ export const PLUS_PAGES: PlusPage[] = [
     icon: 'mdi:history',
     description: 'Objects changed in the last hour to week, and by which tool or user.',
     component: ChangesPage,
+  },
+  {
+    path: 'storage',
+    label: 'Storage',
+    icon: 'mdi:harddisk',
+    description: 'Claims, volumes, storage classes and the fullest volumes.',
+    component: StorageDashboard,
+  },
+  {
+    path: 'network',
+    label: 'Network',
+    icon: 'mdi:lan',
+    description: 'Services, endpoints, ingresses and network policy coverage.',
+    component: NetworkDashboard,
+  },
+  {
+    path: 'security',
+    label: 'Security',
+    icon: 'mdi:shield-check-outline',
+    description: 'Pod isolation findings, Pod Security levels and cluster-admin bindings.',
+    component: SecurityDashboard,
+  },
+  {
+    path: 'jobs',
+    label: 'Jobs',
+    icon: 'mdi:calendar-clock',
+    description: 'Cron jobs with their runs, missed schedules and failing streaks; running jobs.',
+    component: JobsDashboard,
+  },
+  {
+    path: 'upgrade',
+    label: 'Upgrade readiness',
+    icon: 'mdi:update',
+    description: 'Kubelet version skew, budgets that block drains and deprecated APIs.',
+    component: UpgradeDashboard,
+  },
+  {
+    path: 'efficiency',
+    label: 'Resource efficiency',
+    icon: 'mdi:tune-variant',
+    description: 'Requested against used CPU and memory per workload, now or over a day.',
+    component: EfficiencyDashboard,
   },
 ];
 
