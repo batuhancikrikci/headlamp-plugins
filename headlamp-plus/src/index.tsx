@@ -15,6 +15,7 @@ import { ClusterOverview } from './overview/ClusterOverview';
 import { NamespaceOverview } from './overview/NamespaceOverview';
 import { WorkloadsOverview } from './overview/WorkloadsOverview';
 import { podTableColumns } from './plus/PodColumns';
+import { READINESS_KINDS, ReadinessSection } from './plus/ReadinessSection';
 import { injectGlobalStyles } from './styles';
 import { hideForeignThemeCards, persistTheme, ThemeLock } from './themeLock';
 import { darkTheme, lightTheme } from './themes';
@@ -39,29 +40,52 @@ registerRoute({
   component: withBoundary(WorkloadsOverview),
 });
 
-// The namespace dashboard goes right below the namespace's own details (name, labels, status),
-// above Headlamp's sections for quotas, limit ranges, pods and events.
+// The namespace dashboard and the readiness section go right below the object's own details
+// (name, labels, status), above Headlamp's other sections.
 const NAMESPACE_SECTION_ID = 'headlamp-plus.namespace-overview';
 /** Id of a details view section; sections can also be plain React nodes. */
 function sectionId(section: unknown): string | undefined {
   return (section as { id?: string } | null)?.id;
 }
 
-registerDetailsViewSectionsProcessor(function addNamespaceOverview(resource, sections) {
-  if (resource?.kind !== 'Namespace' || sections.some(s => sectionId(s) === NAMESPACE_SECTION_ID)) {
-    return sections;
+const READINESS_SECTION_ID = 'headlamp-plus.readiness';
+
+/** Sections this plugin adds to a details page, placed right below the object's metadata. */
+function plusSections(resource: { kind?: string; metadata: { name: string }; jsonData: unknown }) {
+  const added: Array<{ id: string; section: React.ReactNode }> = [];
+  if (resource.kind === 'Namespace') {
+    added.push({
+      id: NAMESPACE_SECTION_ID,
+      section: (
+        <ErrorBoundary>
+          <NamespaceOverview namespace={resource.metadata.name} />
+        </ErrorBoundary>
+      ),
+    });
   }
-  const section = {
-    id: NAMESPACE_SECTION_ID,
-    section: (
-      <ErrorBoundary>
-        <NamespaceOverview namespace={resource.metadata.name} />
-      </ErrorBoundary>
-    ),
-  };
+  if (READINESS_KINDS.includes(resource.kind ?? '')) {
+    added.push({
+      id: READINESS_SECTION_ID,
+      section: (
+        <ErrorBoundary>
+          <ReadinessSection
+            json={resource.jsonData as Parameters<typeof ReadinessSection>[0]['json']}
+          />
+        </ErrorBoundary>
+      ),
+    });
+  }
+  return added;
+}
+
+registerDetailsViewSectionsProcessor(function addPlusSections(resource, sections) {
+  if (!resource) return sections;
+  const present = new Set(sections.map(sectionId));
+  const added = plusSections(resource).filter(s => !present.has(s.id));
+  if (added.length === 0) return sections;
   const after = sections.findIndex(s => sectionId(s) === DefaultDetailsViewSection.METADATA);
   const at = after >= 0 ? after + 1 : Math.min(1, sections.length);
-  return [...sections.slice(0, at), section, ...sections.slice(at)];
+  return [...sections.slice(0, at), ...added, ...sections.slice(at)];
 });
 
 // Usage and last restart columns in Headlamp's Pods table. Other lists have no table id in
