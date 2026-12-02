@@ -3,6 +3,7 @@
  * the routes and the cards of the group's home page come from this list.
  */
 import React from 'react';
+import { EventsPage } from './EventsPage';
 
 export interface PlusPage {
   /** Path segment under /headlamp-plus. */
@@ -16,6 +17,14 @@ export interface PlusPage {
 export const PLUS_ROOT = 'headlamp-plus';
 export const PLUS_PREFIX = '/headlamp-plus';
 
-export const PLUS_PAGES: PlusPage[] = [];
+export const PLUS_PAGES: PlusPage[] = [
+  {
+    path: 'events',
+    label: 'Events',
+    icon: 'mdi:bell-ring-outline',
+    description: 'Events of the whole cluster: filters, frequent reasons, noisy objects, timeline.',
+    component: EventsPage,
+  },
+];
 
 export const routeNameOf = (page: PlusPage) => `${PLUS_ROOT}-${page.path}`;
