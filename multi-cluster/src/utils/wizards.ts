@@ -112,13 +112,34 @@ export function importClusterResources(
   ];
 }
 
-/** `clusteradm join` command for the managed cluster (token from `clusteradm get token`). */
+/**
+ * The feature gates of the klusterlet that `clusteradm join --feature-gates` accepts: the spoke
+ * registration and work gates of open-cluster-management.io/api v1.4.0. clusteradm rejects names
+ * it does not know, so older versions may refuse the newest ones.
+ */
+export const JOIN_FEATURE_GATES = [
+  'ClusterClaim',
+  'AddonManagement',
+  'ClusterProperty',
+  'V1beta1CSRAPICompatibility',
+  'MultipleHubs',
+  'ExecutorValidatingCaches',
+  'RawFeedbackJsonString',
+  'ManifestWorkApplyLogs',
+  'ManifestWorkApplyMetrics',
+];
+
+/**
+ * `clusteradm join` command for the managed cluster (token from `clusteradm get token`), with
+ * every klusterlet feature gate turned on.
+ */
 export function joinCommand(cluster: string, hubURL?: string): string {
   return [
     'clusteradm join \\',
     '  --hub-token <token from "clusteradm get token" on the hub> \\',
     `  --hub-apiserver ${hubURL || '<hub API server URL>'} \\`,
-    `  --cluster-name ${cluster || '<cluster name>'}`,
+    `  --cluster-name ${cluster || '<cluster name>'} \\`,
+    `  --feature-gates=${JOIN_FEATURE_GATES.map(gate => `${gate}=true`).join(',')}`,
   ].join('\n');
 }
 

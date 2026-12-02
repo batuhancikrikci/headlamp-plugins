@@ -89,7 +89,7 @@ are YAML only.
 
 **Wizards** (each ends with a review step showing the generated YAML):
 
-1. _Import a cluster_ — ManagedCluster (accepted), cluster set, add-ons, `clusteradm join`
+1. _Import a cluster_ — ManagedCluster (accepted), cluster set, add-ons, `clusteradm join` with every klusterlet feature gate turned on (`--feature-gates`, the gates of clusteradm v1.4)
    command; then the cluster page shows the agent's CSR with an Approve button.
 2. _Create a placement_ — namespace, cluster sets (creates missing bindings), label / claim /
    CEL predicates, prioritizers, tolerations, spread, preview of matching clusters.
@@ -389,7 +389,7 @@ YAML ile düzenlenir.
 
 **Sihirbazlar** (her biri üretilen YAML'i gösteren bir inceleme adımıyla biter):
 
-1. _Import a cluster_ — ManagedCluster (kabul edilmiş), cluster set, eklentiler, `clusteradm join`
+1. _Import a cluster_ — ManagedCluster (kabul edilmiş), cluster set, eklentiler, klusterlet'in bütün feature gate'leri açık bir `clusteradm join` (`--feature-gates`, clusteradm v1.4'ün gate'leri)
    komutu; ardından küme sayfası agent'ın CSR'ını bir Approve düğmesiyle gösterir.
 2. _Create a placement_ — namespace, cluster set'ler (eksik binding'leri oluşturur), etiket / claim /
    CEL koşulları, önceliklendiriciler, toleration'lar, dağılım, eşleşen kümelerin önizlemesi.

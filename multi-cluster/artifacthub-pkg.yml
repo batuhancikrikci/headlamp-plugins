@@ -4,7 +4,7 @@ version: 0.2.1
 name: multi-cluster
 displayName: Multicluster Hub
 createdAt: "2026-11-11T11:01:58Z"
-digest: "dc200117d01c88192adb19173204133d4119fb13723d5d9778fd3fb6bc563297"
+digest: "cbee8ff13314204c01722af541990d5ca64506484b69b883384b0335930251fd"
 description: 'Multicluster Hub: Headlamp plugin for managing Open Cluster Management (OCM) hubs — clusters, cluster sets, placements, ManifestWorks, add-ons, application subscriptions and GitOps, with guided forms and wizards'
 logoPath: docs/logo.png
 license: Apache-2.0

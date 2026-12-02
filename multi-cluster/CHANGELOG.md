@@ -20,6 +20,11 @@ All notable changes to the Multicluster Hub plugin are documented here. The form
   in the import wizard, the add-on dialog of a cluster and the new ManagedClusterAddOn (v1alpha1)
   and AddOnDeploymentConfig forms, instead of being an empty field; cleared, OCM still uses its
   default.
+- The join command of the import wizard turns on every klusterlet feature gate with
+  `--feature-gates` (ClusterClaim, AddonManagement, ClusterProperty, V1beta1CSRAPICompatibility,
+  MultipleHubs, ExecutorValidatingCaches, RawFeedbackJsonString, ManifestWorkApplyLogs and
+  ManifestWorkApplyMetrics, the spoke gates of clusteradm v1.4). Older clusteradm versions may
+  reject the names they do not know.
 
 ## [0.2.1] — 2026-11-11
 
