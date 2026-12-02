@@ -1,6 +1,6 @@
 /**
- * Pages of the "Headlamp Plus" sidebar group. Each page is listed here once: the sidebar entries,
- * the routes and the cards of the group's home page come from this list.
+ * Pages of the "Headlamp Plus" sidebar group. Each page is listed here once: the sidebar entries
+ * and the routes come from this list.
  */
 import React from 'react';
 import { ChangesPage } from './ChangesPage';

@@ -23,7 +23,6 @@ import { HealthChip } from './plus/HealthChip';
 import { NodeDetailJson } from './plus/node';
 import { NodeOverview } from './plus/NodeOverview';
 import { PLUS_PAGES, PLUS_PREFIX, PLUS_ROOT, routeNameOf } from './plus/pages';
-import { PlusHome } from './plus/PlusHome';
 import { plusIcon } from './plus/plusIcon';
 import { podTableColumns } from './plus/PodColumns';
 import { READINESS_KINDS, ReadinessSection } from './plus/ReadinessSection';
@@ -48,20 +47,13 @@ registerRoute({
   sidebar: 'cluster',
   component: withBoundary(ClusterOverview),
 });
-// The "Headlamp Plus" sidebar group: a home page and one entry per page of PLUS_PAGES.
+// The "Headlamp Plus" sidebar group: one entry per page of PLUS_PAGES; the group opens the first.
 registerSidebarEntry({
   parent: null,
   name: PLUS_ROOT,
   label: 'Headlamp Plus',
-  url: PLUS_PREFIX,
+  url: `${PLUS_PREFIX}/${PLUS_PAGES[0].path}`,
   icon: plusIcon,
-});
-registerRoute({
-  path: PLUS_PREFIX,
-  exact: true,
-  name: PLUS_ROOT,
-  sidebar: PLUS_ROOT,
-  component: withBoundary(PlusHome),
 });
 for (const page of PLUS_PAGES) {
   const name = routeNameOf(page);
