@@ -28,6 +28,8 @@ All notable changes to the Headlamp Plus plugin are documented here. The format 
 
 - **Image inventory** (Headlamp Plus › Images): the container images of the running and pending pods with their registry, pods, namespaces and pull policy, the registries in use, and flags for images that pull `latest` (or have no tag) and for tags whose pods run different image digests (tag drift).
 
+- **Quotas and limits** (Headlamp Plus › Quotas and limits): the use of every ResourceQuota of the cluster, fullest first and coloured at 75 % and 90 %; the default requests and limits, min and max of every LimitRange; and the namespaces that run pods without a quota (system namespaces left out).
+
 ## [0.2.0] — 2026-11-10
 
 ### Added

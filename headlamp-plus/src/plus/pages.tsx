@@ -5,6 +5,7 @@
 import React from 'react';
 import { EventsPage } from './EventsPage';
 import { ImagesPage } from './ImagesPage';
+import { QuotasPage } from './QuotasPage';
 
 export interface PlusPage {
   /** Path segment under /headlamp-plus. */
@@ -32,6 +33,13 @@ export const PLUS_PAGES: PlusPage[] = [
     icon: 'mdi:layers-outline',
     description: 'Container images in use: registries, pods, pull policies, latest and tag drift.',
     component: ImagesPage,
+  },
+  {
+    path: 'quotas',
+    label: 'Quotas and limits',
+    icon: 'mdi:gauge',
+    description: 'ResourceQuota use and LimitRange defaults of every namespace in one place.',
+    component: QuotasPage,
   },
 ];
 
