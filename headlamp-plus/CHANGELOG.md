@@ -18,6 +18,8 @@ All notable changes to the Headlamp Plus plugin are documented here. The format 
 
 - **Copy menu** on every details page: the `kubectl get -o yaml`, `kubectl describe` and, for pods, `kubectl logs` commands for the object, or its YAML without the status, `managedFields`, `resourceVersion`, `uid` and the other fields the server sets.
 
+- **Cluster health chip** in the app bar while a cluster is open: the errors and warnings of the cluster, counted with the rules of the cluster overview from nodes, pods, deployments, stateful and daemon sets read once a minute (not watched, to stay light on every page). A click opens the cluster overview.
+
 ## [0.2.0] — 2026-11-10
 
 ### Added

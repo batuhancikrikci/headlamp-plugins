@@ -17,6 +17,7 @@ import { ClusterOverview } from './overview/ClusterOverview';
 import { NamespaceOverview } from './overview/NamespaceOverview';
 import { WorkloadsOverview } from './overview/WorkloadsOverview';
 import { CopyMenu } from './plus/CopyMenu';
+import { HealthChip } from './plus/HealthChip';
 import { podTableColumns } from './plus/PodColumns';
 import { READINESS_KINDS, ReadinessSection } from './plus/ReadinessSection';
 import { RevisionsSection } from './plus/RevisionsSection';
@@ -28,6 +29,7 @@ import { darkTheme, lightTheme } from './themes';
 registerAppTheme(lightTheme);
 registerAppTheme(darkTheme);
 registerAppBarAction(ThemeLock);
+registerAppBarAction(HealthChip);
 // Same path, name and sidebar item as Headlamp's stock pages: plugin routes are matched first,
 // so these dashboards take their place.
 registerRoute({
