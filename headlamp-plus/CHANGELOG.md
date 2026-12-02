@@ -26,6 +26,8 @@ All notable changes to the Headlamp Plus plugin are documented here. The format 
 
 - **Events explorer** (Headlamp Plus › Events): the events of the whole cluster over the last 15 minutes to 24 hours, filtered by type, namespace and text, with counts, a timeline of warning and normal events, the most frequent reasons, the objects with the most warnings, and the list (newest 500). Kubernetes keeps events for about an hour by default.
 
+- **Image inventory** (Headlamp Plus › Images): the container images of the running and pending pods with their registry, pods, namespaces and pull policy, the registries in use, and flags for images that pull `latest` (or have no tag) and for tags whose pods run different image digests (tag drift).
+
 ## [0.2.0] — 2026-11-10
 
 ### Added

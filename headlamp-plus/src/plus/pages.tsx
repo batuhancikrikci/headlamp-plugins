@@ -4,6 +4,7 @@
  */
 import React from 'react';
 import { EventsPage } from './EventsPage';
+import { ImagesPage } from './ImagesPage';
 
 export interface PlusPage {
   /** Path segment under /headlamp-plus. */
@@ -24,6 +25,13 @@ export const PLUS_PAGES: PlusPage[] = [
     icon: 'mdi:bell-ring-outline',
     description: 'Events of the whole cluster: filters, frequent reasons, noisy objects, timeline.',
     component: EventsPage,
+  },
+  {
+    path: 'images',
+    label: 'Images',
+    icon: 'mdi:layers-outline',
+    description: 'Container images in use: registries, pods, pull policies, latest and tag drift.',
+    component: ImagesPage,
   },
 ];
 
