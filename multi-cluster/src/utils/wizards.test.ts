@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { isNamespacedKind } from '../api/kinds';
+import { validateResource } from './validation';
 import {
   emptyPlacementChoice,
   importClusterResources,
@@ -59,6 +61,35 @@ describe('placementResources', () => {
 });
 
 describe('importClusterResources', () => {
+  it('creates valid resources when add-ons are chosen (the Namespace has no namespace)', () => {
+    const resources = importClusterResources(
+      {
+        name: 'edge-1',
+        labels: {},
+        addons: ['governance-policy-framework'],
+        installNamespace: 'agents',
+      },
+      {
+        cluster: 'cluster.open-cluster-management.io/v1',
+        addon: 'addon.open-cluster-management.io/v1alpha1',
+      }
+    );
+    expect(resources.map(r => r.kind)).toEqual([
+      'ManagedCluster',
+      'Namespace',
+      'ManagedClusterAddOn',
+    ]);
+    for (const resource of resources) expect(validateResource(resource)).toEqual([]);
+  });
+
+  it('knows the cluster-scoped built-in kinds', () => {
+    expect(isNamespacedKind('Namespace')).toBe(false);
+    expect(isNamespacedKind('ClusterRole')).toBe(false);
+    expect(isNamespacedKind('ConfigMap')).toBe(true);
+    expect(isNamespacedKind('ManagedClusterAddOn')).toBe(true);
+    expect(isNamespacedKind('ManagedCluster')).toBe(false);
+  });
+
   it('creates an accepted cluster with its set label', () => {
     const [mc] = importClusterResources(
       { name: 'c1', labels: { env: 'prod' }, clusterSet: 'prod', addons: [] },

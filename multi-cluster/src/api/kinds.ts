@@ -375,9 +375,39 @@ export function findKindMeta(kind: string): KindMeta | undefined {
   return BY_KIND.get(kind);
 }
 
-/** Whether objects of the kind live in a namespace. Unknown kinds are treated as namespaced. */
+/** Built-in Kubernetes kinds without a namespace (the OCM kinds say it in KINDS). */
+const CLUSTER_SCOPED_BUILTINS = new Set([
+  'Namespace',
+  'Node',
+  'PersistentVolume',
+  'StorageClass',
+  'CSIDriver',
+  'CSINode',
+  'VolumeAttachment',
+  'ClusterRole',
+  'ClusterRoleBinding',
+  'CustomResourceDefinition',
+  'APIService',
+  'MutatingWebhookConfiguration',
+  'ValidatingWebhookConfiguration',
+  'ValidatingAdmissionPolicy',
+  'ValidatingAdmissionPolicyBinding',
+  'PriorityClass',
+  'RuntimeClass',
+  'IngressClass',
+  'CertificateSigningRequest',
+  'FlowSchema',
+  'PriorityLevelConfiguration',
+]);
+
+/**
+ * Whether objects of the kind live in a namespace: from KINDS for the OCM kinds, false for the
+ * cluster-scoped built-in kinds, and true for any other kind.
+ */
 export function isNamespacedKind(kind: string): boolean {
-  return BY_KIND.get(kind)?.namespaced ?? true;
+  const meta = BY_KIND.get(kind);
+  if (meta) return meta.namespaced;
+  return !CLUSTER_SCOPED_BUILTINS.has(kind);
 }
 
 /** API groups the plugin discovers. */

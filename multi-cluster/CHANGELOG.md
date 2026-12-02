@@ -4,6 +4,16 @@ All notable changes to the Multicluster Hub plugin are documented here. The form
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the plugin uses
 [semantic versioning](https://semver.org/).
 
+## [0.2.2] — unreleased
+
+### Fixed
+
+- Importing a cluster with add-ons stopped at the last step with "Namespace is required": the
+  Namespace created for the add-ons was taken for a namespaced object, because kinds the plugin
+  does not define were all treated as namespaced. The cluster-scoped built-in kinds (Namespace,
+  ClusterRole, CustomResourceDefinition, …) are now known, also in the forms and the policy
+  templates.
+
 ## [0.2.1] — 2026-11-11
 
 ### Fixed
