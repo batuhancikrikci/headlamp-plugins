@@ -22,6 +22,7 @@ import {
   Bar,
   cardGrid,
   DashboardHeader,
+  DetailsLink,
   HealthRow,
   isForbidden,
   IssueList,
@@ -322,7 +323,7 @@ function EventsSection() {
           getValue: event => event.involvedObjectInstance?.getName() ?? event.involvedObject.name,
           render: event =>
             event.involvedObjectInstance ? (
-              <Link kubeObject={event.involvedObjectInstance} />
+              <DetailsLink object={event.involvedObjectInstance} />
             ) : (
               event.involvedObject.name
             ),

@@ -196,6 +196,23 @@ export function RouteLink({ to, children }: React.PropsWithChildren<{ to: RouteR
   );
 }
 
+/**
+ * Link to an object's details page by its route only. Headlamp's Link with a kubeObject puts that
+ * object into its cache, so a name-only object (such as an event's involvedObjectInstance) would
+ * be rendered as the whole object on the details page and break it.
+ */
+export function DetailsLink({
+  object,
+}: {
+  object: Pick<KubeObject, 'getDetailsLink' | 'getName'>;
+}) {
+  return (
+    <MuiLink component={RouterLink} to={object.getDetailsLink()}>
+      {object.getName()}
+    </MuiLink>
+  );
+}
+
 export function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }

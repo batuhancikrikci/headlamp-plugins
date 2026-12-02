@@ -38,6 +38,13 @@ All notable changes to the Headlamp Plus plugin are documented here. The format 
 
 - **Storage, Network, Security, Jobs, Upgrade readiness and Resource efficiency** pages under Headlamp Plus: claims, volumes and storage classes with the fullest volumes; services, endpoints, ingresses and NetworkPolicy coverage; pod isolation findings, Pod Security levels and cluster-admin bindings (Secrets are not read); cron jobs with their runs, missed schedules, failing streaks and runs outlasting their schedule; kubelet version skew, PodDisruptionBudgets that block drains and deprecated APIs still requested; and requested against used CPU and memory per workload, now or over the last 24 hours (no costs).
 
+### Fixed
+
+- **Cluster overview events**: the object link of an event opened a broken details page (for a
+  pod: errors reading `spec.containers`, `spec.nodeName` and `status.containerStatuses`). The
+  link handed Headlamp a name-only object, which Headlamp kept as the object itself; it now
+  only opens the page, which loads the object.
+
 ## [0.2.0] — 2026-11-10
 
 ### Added
