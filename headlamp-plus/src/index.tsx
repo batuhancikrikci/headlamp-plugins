@@ -148,7 +148,7 @@ registerDetailsViewSectionsProcessor(function addPlusSections(resource, sections
   return [...sections.slice(0, at), ...top, ...sections.slice(at), ...last];
 });
 
-// Usage and last restart columns in Headlamp's Pods table. Other lists have no table id in
+// A last restart column in Headlamp's Pods table. Other lists have no table id in
 // Headlamp 0.45, so plugins cannot add columns to them.
 registerResourceTableColumnsProcessor(function addPodColumns({ id, columns }) {
   if (id !== 'headlamp-pods') return columns;

@@ -8,8 +8,8 @@ All notable changes to the Headlamp Plus plugin are documented here. The format 
 
 ### Added
 
-- **Pods table columns**: CPU and memory used against the request (metrics API, refreshed every 30 seconds, with a bar coloured by the share of the request), and the reason and exit code of the last container restart. Headlamp 0.45 gives only the Pods table an id plugins can add columns to, so other lists are unchanged.
-
+- **Pods table column**: the reason and exit code of the last container restart, in Headlamp's
+  Pods table.
 - **Readiness section** on the Pod, Deployment, StatefulSet and DaemonSet pages, right below the metadata: ready, or why not, from the status and the namespace's recent warning events (refreshed every 15 seconds) — not scheduled, init container failures, image pull and configuration errors, crash loops with the last exit (and a hint for OOMKilled), containers stuck in creation with the mount events, readiness probe failures, out-of-memory restarts and evictions. Workloads add failed pod creation (for example a quota) and stalled rollouts, and merge the same finding across their pods.
 
 - **Deployment revisions** at the end of the Deployment page: the revisions it rolled out (its ReplicaSets, by owner) with their age, ready pods, images and `kubernetes.io/change-cause`, and a line diff of the pod templates of any two (current against the previous one by default, without the `pod-template-hash` label).
