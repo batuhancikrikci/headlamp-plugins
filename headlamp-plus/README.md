@@ -25,6 +25,7 @@ Target: **Headlamp 0.45.0**, `@kinvolk/headlamp-plugin` **0.14.x**.
 | Usage trend                           | CPU and memory used over the last hour, 6 hours, day or week, for the cluster (against the allocatable capacity) and for a namespace (against its quota), from Prometheus. The service is found automatically or entered by hand                                        |
 | Same-tab OIDC sign-in (web only)      | "Sign In" goes to the identity provider in the same tab instead of a popup and returns to the page the user wanted (`src/oidcRedirect.ts`)                                                                                                                              |
 | Style refinements                     | Neutral scrollbars, selection colour and keyboard focus ring from the active theme, native controls following light/dark, "Custom Resources" kept last in the sidebar (`src/styles.ts`)                                                                                 |
+| Pods table columns                    | CPU and memory used against the request (metrics API, with a bar), and the reason and exit code of the last container restart, added to Headlamp's Pods table (`src/plus/PodColumns.tsx`). Headlamp 0.45 gives only the Pods table an id plugins can add columns to     |
 
 The plugin can be disabled or removed from Settings > Plugins like any other plugin; Headlamp then
 returns to its stock themes and language selector.
@@ -237,6 +238,7 @@ Hedef: **Headlamp 0.45.0**, `@kinvolk/headlamp-plugin` **0.14.x**.
 | Kullanım trendi                         | Son 1 saat, 6 saat, gün ya da haftada kullanılan CPU ve bellek; küme için ayrılabilir kapasiteye, namespace için kotasına karşı, Prometheus'tan. Servis otomatik bulunur ya da elle girilir                                                                                                                       |
 | Aynı sekmede OIDC girişi (yalnızca web) | Giriş ("Sign In") işlemi kullanıcıyı açılır pencere yerine doğrudan aynı sekmede kimlik sağlayıcıya yönlendirir ve doğrulama tamamlandığında istenen sayfaya geri aktarır (`src/oidcRedirect.ts`)                                                                                                                 |
 | Stil iyileştirmeleri                    | Aktif temadan nötr kaydırma çubukları, seçim rengi ve klavye odak halkası; açık/koyu temayı izleyen yerel kontroller; kenar çubuğunda en sonda tutulan "Custom Resources" (`src/styles.ts`)                                                                                                                       |
+| Pod tablosu sütunları                   | İsteğe karşı kullanılan CPU ve bellek (metrics API, çubukla) ve son container yeniden başlatmasının nedeni ve çıkış kodu, Headlamp'in Pod tablosuna eklenir (`src/plus/PodColumns.tsx`). Headlamp 0.45'te plugin'lerin sütun ekleyebildiği tek tablo Pod tablosudur                                               |
 
 Eklenti diğer eklentiler gibi Settings > Plugins üzerinden kapatılabilir veya kaldırılabilir; Headlamp
 bu durumda standart temalarına ve dil seçicisine döner.

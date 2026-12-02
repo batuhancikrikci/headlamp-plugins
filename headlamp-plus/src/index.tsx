@@ -4,6 +4,7 @@ import {
   registerAppBarAction,
   registerAppTheme,
   registerDetailsViewSectionsProcessor,
+  registerResourceTableColumnsProcessor,
   registerRoute,
 } from '@kinvolk/headlamp-plugin/lib';
 import { ErrorBoundary, withBoundary } from './common/ErrorBoundary';
@@ -13,6 +14,7 @@ import { completeOidcReturn, installOidcRedirect } from './oidcRedirect';
 import { ClusterOverview } from './overview/ClusterOverview';
 import { NamespaceOverview } from './overview/NamespaceOverview';
 import { WorkloadsOverview } from './overview/WorkloadsOverview';
+import { podTableColumns } from './plus/PodColumns';
 import { injectGlobalStyles } from './styles';
 import { hideForeignThemeCards, persistTheme, ThemeLock } from './themeLock';
 import { darkTheme, lightTheme } from './themes';
@@ -60,6 +62,15 @@ registerDetailsViewSectionsProcessor(function addNamespaceOverview(resource, sec
   const after = sections.findIndex(s => sectionId(s) === DefaultDetailsViewSection.METADATA);
   const at = after >= 0 ? after + 1 : Math.min(1, sections.length);
   return [...sections.slice(0, at), section, ...sections.slice(at)];
+});
+
+// Usage and last restart columns in Headlamp's Pods table. Other lists have no table id in
+// Headlamp 0.45, so plugins cannot add columns to them.
+registerResourceTableColumnsProcessor(function addPodColumns({ id, columns }) {
+  if (id !== 'headlamp-pods') return columns;
+  const own = podTableColumns() as unknown as typeof columns;
+  const ids = new Set(own.map(c => (c as { id?: string }).id));
+  return [...columns.filter(c => !ids.has((c as { id?: string }).id ?? '')), ...own];
 });
 
 /** DOM checks run at most once per animation frame to stay cheap on large tables. */

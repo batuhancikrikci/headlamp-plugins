@@ -4,6 +4,12 @@ All notable changes to the Headlamp Plus plugin are documented here. The format 
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the plugin uses
 [semantic versioning](https://semver.org/).
 
+## [0.3.0] — unreleased
+
+### Added
+
+- **Pods table columns**: CPU and memory used against the request (metrics API, refreshed every 30 seconds, with a bar coloured by the share of the request), and the reason and exit code of the last container restart. Headlamp 0.45 gives only the Pods table an id plugins can add columns to, so other lists are unchanged.
+
 ## [0.2.0] — 2026-11-10
 
 ### Added
