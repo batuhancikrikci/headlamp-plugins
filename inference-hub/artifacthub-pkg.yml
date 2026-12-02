@@ -1,10 +1,10 @@
 # Artifact Hub metadata of the Inference Hub plugin. The release workflow updates version, createdAt,
 # archive-url and archive-checksum when a tag named inference-hub-v<version> is pushed.
-version: 0.6.1
+version: 0.7.0
 name: inference-hub
 displayName: Inference Hub
-createdAt: "2026-11-11T12:10:12Z"
-digest: "6644833366f47579d4001eeedf18b02545f779c3e5eb1eaa7dc75c7ac4e00ebb"
+createdAt: "2026-12-02T09:35:37Z"
+digest: "858a977fe75a424c9493cb345f75f857f4b6bcec208049474451b25e2970f9fb"
 description: 'Inference Hub: an AI/LLM platform experience for Headlamp covering KServe, llm-d, the Gateway API Inference Extension, vLLM and the NVIDIA GPU Operator'
 logoPath: docs/logo.png
 license: Apache-2.0
@@ -39,7 +39,7 @@ install: |
   ## Headlamp desktop
 
   Open the plugin catalog in Headlamp, search for "Inference Hub" and install it. Alternatively,
-  download `inference-hub-0.6.1.tar.gz` from the GitHub release and extract it into the Headlamp plugins
+  download `inference-hub-0.7.0.tar.gz` from the GitHub release and extract it into the Headlamp plugins
   directory (for example `~/.config/Headlamp/plugins/` on Linux), then reload Headlamp.
 
   ## Headlamp in-cluster
@@ -53,17 +53,15 @@ install: |
       plugins:
         - name: inference-hub
           source: https://artifacthub.io/packages/headlamp/batuhancikrikci-headlamp-plugins/inference-hub
-          version: 0.6.1
+          version: 0.7.0
   ```
 changes:
-  - kind: fixed
-    description: "The namespace filter and the search field of the model server picker sit on the same line."
-  - kind: fixed
-    description: "The Playground warned \"You are not allowed to use the services proxy\" for every target reached through a gateway, even for cluster administrators. The permission is not checked for those targets, and the skipped check was taken as a denial; the warning now only follows a check the API server denied."
   - kind: changed
-    description: "A target reached through a gateway shows the implementation that runs the gateway, from its GatewayClass (Envoy Gateway, Istio, kgateway, Cilium, NGINX Gateway Fabric, Traefik, GKE, or the controller name). Envoy Gateway `SecurityPolicy` hints are named as such and only shown when Envoy Gateway runs the gateway (or its class cannot be read); with another implementation a note says its policies are not read and that request headers can still be added."
+    description: "Extra vLLM and runtime arguments in the deploy wizard, the edit form and the model profile form are a list instead of one text field: type an argument and press Enter to add it as a row (several pasted at once are added one by one, and \"--flag value\" becomes \"--flag=value\"); rows can be edited and removed. Warnings point at an argument that is not a flag, a flag given twice and, for `VLLM_ADDITIONAL_ARGS`, a value with a space. The arguments are still stored as one string, shown below the list."
+  - kind: fixed
+    description: "A quoted value after \"=\" (for example `--chat-template-kwargs='{\"enable_thinking\": false}'`) kept its quotes when the arguments of an InferenceService were split."
 annotations:
-  headlamp/plugin/archive-url: https://github.com/batuhancikrikci/headlamp-plugins/releases/download/inference-hub-v0.6.1/inference-hub-0.6.1.tar.gz
-  headlamp/plugin/archive-checksum: sha256:631a455d8d62570d7d48fd887645cb7999b2fa6bf415f487242cd374cd2d4392
+  headlamp/plugin/archive-url: https://github.com/batuhancikrikci/headlamp-plugins/releases/download/inference-hub-v0.7.0/inference-hub-0.7.0.tar.gz
+  headlamp/plugin/archive-checksum: sha256:ce6629b36e62145f8cabcbf7883a9f7b27c1a7143fd0dc547cffa7fcfa5ae3c3
   headlamp/plugin/version-compat: '>=0.45.0'
   headlamp/plugin/distro-compat: in-cluster,web,desktop
