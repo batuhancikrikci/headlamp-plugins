@@ -1,10 +1,10 @@
 # Artifact Hub metadata of the Multicluster Hub plugin. The release workflow updates version, createdAt,
 # archive-url and archive-checksum when a tag named multi-cluster-v<version> is pushed.
-version: 0.2.1
+version: 0.2.2
 name: multi-cluster
 displayName: Multicluster Hub
-createdAt: "2026-11-11T11:01:58Z"
-digest: "246c21b9b6038d6e2d6f8c7574fc5cc6173d0679979dd678b82dbeda6b4fe87f"
+createdAt: "2026-12-02T09:35:24Z"
+digest: "ee6891768f44dd3d1c80e0550526c94f0defa96d1fd4de8d77897d9802599e91"
 description: 'Multicluster Hub: Headlamp plugin for managing Open Cluster Management (OCM) hubs — clusters, cluster sets, placements, ManifestWorks, add-ons, application subscriptions and GitOps, with guided forms and wizards'
 logoPath: docs/logo.png
 license: Apache-2.0
@@ -34,7 +34,7 @@ install: |
   ## Headlamp desktop
 
   Open the plugin catalog in Headlamp, search for "Multicluster Hub" and install it. Alternatively,
-  download `multi-cluster-0.2.1.tar.gz` from the GitHub release and extract it into the Headlamp plugins
+  download `multi-cluster-0.2.2.tar.gz` from the GitHub release and extract it into the Headlamp plugins
   directory (for example `~/.config/Headlamp/plugins/` on Linux), then reload Headlamp.
 
   ## Headlamp in-cluster
@@ -48,13 +48,19 @@ install: |
       plugins:
         - name: multi-cluster
           source: https://artifacthub.io/packages/headlamp/batuhancikrikci-headlamp-plugins/multi-cluster
-          version: 0.2.1
+          version: 0.2.2
   ```
 changes:
   - kind: fixed
-    description: "Opening an object from a reference link could crash its details page (for example \"Cannot read properties of undefined\"). The link handed Headlamp a name-only object, which the details page rendered instead of loading the real one; it now only navigates."
+    description: "Importing a cluster with add-ons stopped at the last step with \"Namespace is required\": the Namespace created for the add-ons was taken for a namespaced object, because kinds the plugin does not define were all treated as namespaced. The cluster-scoped built-in kinds (Namespace, ClusterRole, CustomResourceDefinition, …) are now known, also in the forms and the policy templates."
+  - kind: changed
+    description: "The add-on install namespace is filled in with OCM's default, `open-cluster-management-agent-addon`, in the import wizard, the add-on dialog of a cluster and the new ManagedClusterAddOn (v1alpha1) and AddOnDeploymentConfig forms, instead of being an empty field; cleared, OCM still uses its default."
+  - kind: changed
+    description: "The join command of the import wizard turns on every klusterlet feature gate with `--feature-gates` (ClusterClaim, AddonManagement, ClusterProperty, V1beta1CSRAPICompatibility, MultipleHubs, ExecutorValidatingCaches, RawFeedbackJsonString, ManifestWorkApplyLogs and ManifestWorkApplyMetrics, the spoke gates of clusteradm v1.4). Older clusteradm versions may reject the names they do not know."
+  - kind: changed
+    description: "The join command is ready to run: when the Join step opens, the wizard asks the TokenRequest API for a one-hour token of `open-cluster-management/agent-registration-bootstrap` (as `clusteradm get token` does; no Secret is read, the token is not stored) and fills in the hub API server Headlamp connects to, or the one in `kube-public/cluster-info` when Headlamp runs inside the hub. Without the permission or the ServiceAccount the token stays a placeholder with the reason."
 annotations:
-  headlamp/plugin/archive-url: https://github.com/batuhancikrikci/headlamp-plugins/releases/download/multi-cluster-v0.2.1/multi-cluster-0.2.1.tar.gz
-  headlamp/plugin/archive-checksum: sha256:c446c67ea564022653aa2f21b5febb4f6e1c43023418754d30320beb6837cc4f
+  headlamp/plugin/archive-url: https://github.com/batuhancikrikci/headlamp-plugins/releases/download/multi-cluster-v0.2.2/multi-cluster-0.2.2.tar.gz
+  headlamp/plugin/archive-checksum: sha256:7b771c7ffa9ac5971a7e480c7b04400933a5fd5049acf2bc7da656ea7f9cfa0e
   headlamp/plugin/version-compat: '>=0.45.0'
   headlamp/plugin/distro-compat: in-cluster,web,desktop
