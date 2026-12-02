@@ -9,11 +9,11 @@ const css = `
     -moz-osx-font-smoothing: grayscale;
   }
 
-  /* Neutral scrollbar that reads well on both light and dark themes. */
-  ::-webkit-scrollbar { width: 8px; height: 8px; }
-  ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb { background-color: rgba(128, 128, 128, 0.35); border-radius: 4px; }
-  ::-webkit-scrollbar-thumb:hover { background-color: rgba(128, 128, 128, 0.55); }
+  /* Thin, neutral scrollbar that reads on light and dark. The standard properties are used:
+     WebKit scrollbar pseudo-elements make Chromium restyle much of the page whenever elements are
+     added or measured, which made menu changes stutter on large pages. */
+  * { scrollbar-width: thin; }
+  :root { scrollbar-color: rgba(128, 128, 128, 0.45) transparent; }
 
   ::selection {
     background: color-mix(in srgb, var(${PRIMARY_VAR}, Highlight) 25%, transparent);

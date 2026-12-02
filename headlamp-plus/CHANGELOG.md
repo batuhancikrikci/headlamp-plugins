@@ -40,6 +40,11 @@ All notable changes to the Headlamp Plus plugin are documented here. The format 
 
 ### Fixed
 
+- **Stutter when changing pages**: the scrollbar was styled with `::-webkit-scrollbar` rules,
+  which make Chromium restyle much of the page whenever elements are added or measured (on
+  the Pods list about 18 times as long). The thin, neutral scrollbar now uses the standard
+  `scrollbar-width` and `scrollbar-color`; its thumb is no longer rounded or darker on hover.
+
 - **Cluster overview events**: the object link of an event opened a broken details page (for a
   pod: errors reading `spec.containers`, `spec.nodeName` and `status.containerStatuses`). The
   link handed Headlamp a name-only object, which Headlamp kept as the object itself; it now
