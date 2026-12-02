@@ -3,6 +3,7 @@ import { Box, Chip, Typography } from '@mui/material';
 import React from 'react';
 import { Bar, cardGrid, Panel, RouteLink, Stat, StatCard, twoColumns } from '../overview/blocks';
 import { Issue } from '../overview/clusterHealth';
+import { inNamespace, namespacesOf } from './namespaceFilter';
 import {
   EndpointSliceJson,
   ingressIssues,
@@ -15,7 +16,7 @@ import {
   serviceIssues,
   serviceTypes,
 } from './network';
-import { AttentionPanel, DashboardShell, DataTable } from './shell';
+import { AttentionPanel, DashboardShell, DataTable, NamespaceSelect, Toolbar } from './shell';
 import { listStatus, useApiList } from './useApi';
 
 export function NetworkDashboard() {
@@ -25,6 +26,20 @@ export function NetworkDashboard() {
   const policies = useApiList<NetworkPolicyJson>('/apis/networking.k8s.io/v1/networkpolicies');
   const pods = useApiList<NamespacedJson>(
     `/api/v1/pods?fieldSelector=${encodeURIComponent('status.phase=Running')}`
+  );
+  const [namespace, setNamespace] = React.useState('');
+  const namespaces = namespacesOf(services.data, ingresses.data, policies.data, pods.data);
+  const serviceList = React.useMemo(
+    () => (services.data ? inNamespace(services.data, namespace) : undefined),
+    [services.data, namespace]
+  );
+  const sliceList = React.useMemo(
+    () => (slices.data ? inNamespace(slices.data, namespace) : undefined),
+    [slices.data, namespace]
+  );
+  const ingressList = React.useMemo(
+    () => (ingresses.data ? inNamespace(ingresses.data, namespace) : undefined),
+    [ingresses.data, namespace]
   );
   const status = listStatus([
     ['Services', services],
@@ -36,16 +51,19 @@ export function NetworkDashboard() {
 
   const issues: Issue[] = React.useMemo(
     () => [
-      ...(services.data && slices.data ? serviceIssues(services.data, slices.data) : []),
-      ...(ingresses.data && services.data ? ingressIssues(ingresses.data, services.data) : []),
+      ...(serviceList && sliceList ? serviceIssues(serviceList, sliceList) : []),
+      ...(ingressList && serviceList ? ingressIssues(ingressList, serviceList) : []),
     ],
-    [services.data, slices.data, ingresses.data]
+    [serviceList, sliceList, ingressList]
   );
-  const types = serviceTypes(services.data ?? []);
-  const coverage = policyCoverage(pods.data ?? [], policies.data ?? []);
+  const types = serviceTypes(serviceList ?? []);
+  const coverage = policyCoverage(
+    inNamespace(pods.data, namespace),
+    inNamespace(policies.data, namespace)
+  );
   const open = coverage.filter(r => r.policies === 0);
   const count = (title: string) => issues.filter(i => i.title === title).length;
-  const total = services.data?.length ?? 0;
+  const total = serviceList?.length ?? 0;
 
   const stats: Stat[] = [
     {
@@ -75,7 +93,7 @@ export function NetworkDashboard() {
     {
       id: 'ingresses',
       label: 'Ingresses',
-      value: ingresses.data ? ingresses.data.length : '—',
+      value: ingressList ? ingressList.length : '—',
       caption: `${issues.filter(i => i.kind === 'Ingress').length} with problems`,
       icon: 'mdi:web',
       tone: issues.some(i => i.kind === 'Ingress') ? 'warning' : 'success',
@@ -94,10 +112,17 @@ export function NetworkDashboard() {
     <DashboardShell
       icon="mdi:lan"
       title="Network"
-      subtitle="Services, endpoints, ingresses and network policies of the cluster"
+      subtitle={
+        namespace
+          ? `Services, endpoints, ingresses and network policies of ${namespace}`
+          : 'Services, endpoints, ingresses and network policies of the cluster'
+      }
       issues={issues}
       {...status}
     >
+      <Toolbar>
+        <NamespaceSelect value={namespace} onChange={setNamespace} namespaces={namespaces} />
+      </Toolbar>
       <Box sx={cardGrid(200)}>
         {stats.map(stat => (
           <StatCard key={stat.id} stat={stat} />

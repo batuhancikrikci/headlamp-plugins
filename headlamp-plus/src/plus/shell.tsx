@@ -7,11 +7,13 @@ import {
   Alert,
   Box,
   Chip,
+  MenuItem,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableRow,
+  TextField,
   Typography,
 } from '@mui/material';
 import React from 'react';
@@ -74,6 +76,44 @@ export function DashboardShell({
       )}
       {children}
     </Box>
+  );
+}
+
+/** Namespace picker of the dashboards; '' is "All namespaces". */
+export function NamespaceSelect({
+  value,
+  onChange,
+  namespaces,
+}: {
+  value: string;
+  onChange: (namespace: string) => void;
+  namespaces: string[];
+}) {
+  // Keep the chosen namespace selectable when a refresh no longer lists it.
+  const options = value && !namespaces.includes(value) ? [...namespaces, value].sort() : namespaces;
+  return (
+    <TextField
+      select
+      size="small"
+      label="Namespace"
+      value={value}
+      onChange={e => onChange(e.target.value)}
+      sx={{ minWidth: 200 }}
+    >
+      <MenuItem value="">All namespaces</MenuItem>
+      {options.map(ns => (
+        <MenuItem key={ns} value={ns}>
+          {ns}
+        </MenuItem>
+      ))}
+    </TextField>
+  );
+}
+
+/** Row of a dashboard's filters, above its cards. */
+export function Toolbar({ children }: React.PropsWithChildren) {
+  return (
+    <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'center' }}>{children}</Box>
   );
 }
 

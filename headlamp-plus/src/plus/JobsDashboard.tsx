@@ -12,7 +12,8 @@ import {
   runningJobs,
   standaloneJobIssues,
 } from './jobs';
-import { AttentionPanel, DashboardShell, DataTable } from './shell';
+import { inNamespace, namespacesOf } from './namespaceFilter';
+import { AttentionPanel, DashboardShell, DataTable, NamespaceSelect, Toolbar } from './shell';
 import { listStatus, useApiList } from './useApi';
 
 const RUN_COLOR: Record<JobState, string> = {
@@ -48,16 +49,18 @@ export function JobsDashboard() {
     ['Cron Jobs', cronJobs],
     ['Jobs', jobs],
   ]);
+  const [namespace, setNamespace] = React.useState('');
+  const namespaces = namespacesOf(cronJobs.data, jobs.data);
+  const jobList = React.useMemo(() => inNamespace(jobs.data, namespace), [jobs.data, namespace]);
   const rows = React.useMemo(
-    () => cronRows(cronJobs.data ?? [], jobs.data ?? []),
-    [cronJobs.data, jobs.data]
+    () => cronRows(inNamespace(cronJobs.data, namespace), jobList),
+    [cronJobs.data, jobList, namespace]
   );
   const issues: Issue[] = React.useMemo(
-    () => [...cronIssues(rows), ...standaloneJobIssues(jobs.data ?? [])],
-    [rows, jobs.data]
+    () => [...cronIssues(rows), ...standaloneJobIssues(jobList)],
+    [rows, jobList]
   );
-  const running = runningJobs(jobs.data ?? []);
-  const jobList = jobs.data ?? [];
+  const running = runningJobs(jobList);
   const failed = jobList.filter(j => jobState(j) === 'failed').length;
   const complete = jobList.filter(j => jobState(j) === 'complete').length;
   const suspended = rows.filter(r => r.suspended).length;
@@ -103,10 +106,17 @@ export function JobsDashboard() {
     <DashboardShell
       icon="mdi:calendar-clock"
       title="Jobs"
-      subtitle="Cron jobs, their runs and the jobs of the cluster"
+      subtitle={
+        namespace
+          ? `Cron jobs, their runs and the jobs of ${namespace}`
+          : 'Cron jobs, their runs and the jobs of the cluster'
+      }
       issues={issues}
       {...status}
     >
+      <Toolbar>
+        <NamespaceSelect value={namespace} onChange={setNamespace} namespaces={namespaces} />
+      </Toolbar>
       <Box sx={cardGrid(200)}>
         {stats.map(stat => (
           <StatCard key={stat.id} stat={stat} />

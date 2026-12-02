@@ -8,6 +8,14 @@ All notable changes to the Headlamp Plus plugin are documented here. The format 
 
 ### Added
 
+- **Namespace picker on every Headlamp Plus page**: Storage, Network, Security, Jobs and Upgrade
+  readiness now have one, like Events, Images, Quotas, Recent changes and Resource efficiency.
+  With a namespace chosen, a page shows its objects: Storage its claims, the volumes bound to
+  them and the classes they use; Security its pods, its Pod Security level and its service
+  accounts bound to cluster-admin. The storage class count, kubelet versions and deprecated APIs
+  stay cluster-wide. On Security, a system namespace picked by name is shown even with "Include
+  system namespaces" off.
+
 - **Pods table column**: the reason and exit code of the last container restart, in Headlamp's
   Pods table.
 - **Readiness section** on the Pod, Deployment, StatefulSet and DaemonSet pages, right below the metadata: ready, or why not, from the status and the namespace's recent warning events (refreshed every 15 seconds) — not scheduled, init container failures, image pull and configuration errors, crash loops with the last exit (and a hint for OOMKilled), containers stuck in creation with the mount events, readiness probe failures, out-of-memory restarts and evictions. Workloads add failed pod creation (for example a quota) and stalled rollouts, and merge the same finding across their pods.

@@ -3,6 +3,7 @@ import { Box, Chip, FormControlLabel, Switch, Typography } from '@mui/material';
 import React from 'react';
 import { cardGrid, Panel, RouteLink, Stat, StatCard, twoColumns } from '../overview/blocks';
 import { Issue } from '../overview/clusterHealth';
+import { inNamespace } from './namespaceFilter';
 import {
   BindingJson,
   clusterAdmins,
@@ -14,7 +15,7 @@ import {
   SecurityPodJson,
   securityRows,
 } from './security';
-import { DashboardShell, DataTable } from './shell';
+import { DashboardShell, DataTable, NamespaceSelect, Toolbar } from './shell';
 import { listStatus, useApiList } from './useApi';
 
 const ICONS: Record<FindingKind, string> = {
@@ -34,6 +35,13 @@ export function SecurityDashboard() {
   );
   const [includeSystem, setIncludeSystem] = React.useState(false);
   const [kind, setKind] = React.useState<FindingKind | null>(null);
+  const [namespace, setNamespace] = React.useState('');
+  // A namespace picked by name is shown even when it is a system namespace.
+  const withSystem = includeSystem || !!namespace;
+  const namespaceNames = (namespaces.data ?? [])
+    .map(ns => ns.metadata?.name ?? '')
+    .filter(Boolean)
+    .sort();
   const status = listStatus([
     ['Pods', pods],
     ['Namespaces', namespaces],
@@ -41,13 +49,18 @@ export function SecurityDashboard() {
   ]);
 
   const rows = React.useMemo(
-    () => securityRows(pods.data ?? [], includeSystem),
-    [pods.data, includeSystem]
+    () => securityRows(inNamespace(pods.data, namespace), withSystem),
+    [pods.data, namespace, withSystem]
   );
   const counts = countByKind(rows);
-  const pss = podSecurityRows(namespaces.data ?? [], includeSystem);
+  const pss = podSecurityRows(namespaces.data ?? [], withSystem).filter(
+    r => !namespace || r.name === namespace
+  );
   const unenforced = pss.filter(r => !r.enforce || r.enforce === 'privileged');
-  const admins = clusterAdmins(bindings.data ?? []);
+  // cluster-admin is cluster-wide; with a namespace, only its service accounts are listed.
+  const admins = clusterAdmins(bindings.data ?? []).filter(
+    a => !namespace || (a.kind === 'ServiceAccount' && a.namespace === namespace)
+  );
   const serviceAccountAdmins = admins.filter(a => a.kind === 'ServiceAccount');
 
   // The header counts the strongest findings; the rest are in the tables.
@@ -90,21 +103,28 @@ export function SecurityDashboard() {
       icon="mdi:shield-check-outline"
       title="Security"
       subtitle={
-        includeSystem
+        namespace
+          ? `Pod isolation, Pod Security and cluster-admin bindings of ${namespace}`
+          : includeSystem
           ? 'Pod isolation, Pod Security and cluster-admin bindings'
           : 'Pod isolation, Pod Security and cluster-admin bindings, without kube-system, kube-public and kube-node-lease'
       }
       issues={issues}
       {...status}
     >
-      <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: -1 }}>
+      <Toolbar>
+        <NamespaceSelect value={namespace} onChange={setNamespace} namespaces={namespaceNames} />
         <FormControlLabel
           control={
-            <Switch checked={includeSystem} onChange={e => setIncludeSystem(e.target.checked)} />
+            <Switch
+              checked={includeSystem}
+              disabled={!!namespace}
+              onChange={e => setIncludeSystem(e.target.checked)}
+            />
           }
           label="Include system namespaces"
         />
-      </Box>
+      </Toolbar>
       <Box sx={cardGrid(200)}>
         {stats.map(stat => (
           <StatCard key={stat.id} stat={stat} />
@@ -229,11 +249,18 @@ export function SecurityDashboard() {
           <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
             Subjects of ClusterRoleBindings to cluster-admin (the built-in system:masters group is
             left out). A service account here gives full control to every pod that runs as it.
+            {namespace && ` Only the service accounts of ${namespace} are listed.`}
           </Typography>
           <DataTable
             rows={admins}
             rowKey={a => `${a.binding}/${a.kind}/${a.namespace}/${a.name}`}
-            empty={bindings.data ? 'No other subject is bound to cluster-admin.' : 'Loading…'}
+            empty={
+              !bindings.data
+                ? 'Loading…'
+                : namespace
+                ? `No service account of ${namespace} is bound to cluster-admin.`
+                : 'No other subject is bound to cluster-admin.'
+            }
             maxHeight={320}
             columns={[
               { label: 'Kind', render: a => a.kind },

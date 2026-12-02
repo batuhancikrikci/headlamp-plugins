@@ -5,12 +5,14 @@ import { Bar, cardGrid, Panel, RouteLink, Stat, StatCard, twoColumns } from '../
 import { Issue, usageTone } from '../overview/clusterHealth';
 import { pvcIssues, PvcJson } from '../overview/namespaceHealth';
 import { ServicePicker } from '../overview/usePrometheus';
-import { AttentionPanel, DashboardShell, DataTable } from './shell';
+import { inNamespace, namespacesOf } from './namespaceFilter';
+import { AttentionPanel, DashboardShell, DataTable, NamespaceSelect, Toolbar } from './shell';
 import {
   classRows,
   defaultClassIssues,
   fillIssues,
   formatBytes,
+  isDefaultClass,
   pvIssues,
   PvJson,
   StorageClassJson,
@@ -26,19 +28,42 @@ export function StorageDashboard() {
   const volumes = useApiList<PvJson>('/api/v1/persistentvolumes');
   const classes = useApiList<StorageClassJson>('/apis/storage.k8s.io/v1/storageclasses');
   const fill = usePromInstant([VOLUME_QUERIES.used, VOLUME_QUERIES.capacity]);
+  const [namespace, setNamespace] = React.useState('');
   const status = listStatus([
     ['Persistent Volume Claims', claims],
     ['Persistent Volumes', volumes],
     ['Storage Classes', classes],
   ]);
 
+  // With a namespace chosen: its claims and the volumes bound to them; storage classes stay
+  // cluster-wide, but only those its claims and volumes use are listed.
+  const claimList = React.useMemo(
+    () => inNamespace(claims.data, namespace),
+    [claims.data, namespace]
+  );
+  const volumeList = React.useMemo(
+    () =>
+      (volumes.data ?? []).filter(pv => !namespace || pv.spec?.claimRef?.namespace === namespace),
+    [volumes.data, namespace]
+  );
+  const namespaces = [
+    ...new Set([
+      ...namespacesOf(claims.data),
+      ...(volumes.data ?? []).flatMap(pv => pv.spec?.claimRef?.namespace ?? []),
+    ]),
+  ].sort();
   const fillRows = React.useMemo(
-    () => (fill.results ? volumeFill(fill.results[0], fill.results[1]) : undefined),
-    [fill.results]
+    () =>
+      fill.results
+        ? volumeFill(fill.results[0], fill.results[1]).filter(
+            r => !namespace || r.namespace === namespace
+          )
+        : undefined,
+    [fill.results, namespace]
   );
   const issues: Issue[] = React.useMemo(
     () => [
-      ...(claims.data ?? []).flatMap(c =>
+      ...claimList.flatMap(c =>
         pvcIssues(c).map(issue => ({
           ...issue,
           link: {
@@ -47,20 +72,19 @@ export function StorageDashboard() {
           },
         }))
       ),
-      ...(volumes.data ?? []).flatMap(pvIssues),
-      ...defaultClassIssues(classes.data ?? []),
+      ...volumeList.flatMap(pvIssues),
+      ...(namespace ? [] : defaultClassIssues(classes.data ?? [])),
       ...fillIssues(fillRows ?? []),
     ],
-    [claims.data, volumes.data, classes.data, fillRows]
+    [claimList, volumeList, classes.data, fillRows, namespace]
   );
-  const rows = classRows(classes.data ?? [], claims.data ?? [], volumes.data ?? []);
-  const phases = volumePhases(volumes.data ?? []);
-  const claimList = claims.data ?? [];
+  const rows = classRows(classes.data ?? [], claimList, volumeList).filter(
+    r => !namespace || r.claims > 0 || r.volumes > 0
+  );
+  const phases = volumePhases(volumeList);
   const bound = claimList.filter(c => c.status?.phase === 'Bound').length;
   const requested = rows.reduce((sum, r) => sum + r.requested, 0);
-  const defaults = (classes.data ?? []).filter(sc =>
-    rows.find(r => r.name === sc.metadata?.name && r.isDefault)
-  );
+  const defaults = (classes.data ?? []).filter(isDefaultClass);
 
   const stats: Stat[] = [
     {
@@ -79,14 +103,14 @@ export function StorageDashboard() {
       id: 'requested',
       label: 'Requested',
       value: claims.data ? formatBytes(requested) : '—',
-      caption: 'by all claims',
+      caption: namespace ? `by the claims of ${namespace}` : 'by all claims',
       icon: 'mdi:database-outline',
       tone: 'primary',
     },
     {
       id: 'volumes',
       label: 'Volumes',
-      value: volumes.data ? volumes.data.length : '—',
+      value: volumes.data ? volumeList.length : '—',
       caption:
         Object.entries(phases)
           .map(([phase, n]) => `${n} ${phase.toLowerCase()}`)
@@ -113,10 +137,17 @@ export function StorageDashboard() {
     <DashboardShell
       icon="mdi:harddisk"
       title="Storage"
-      subtitle="Claims, volumes and storage classes of the cluster"
+      subtitle={
+        namespace
+          ? `Claims of ${namespace}, their volumes and storage classes`
+          : 'Claims, volumes and storage classes of the cluster'
+      }
       issues={issues}
       {...status}
     >
+      <Toolbar>
+        <NamespaceSelect value={namespace} onChange={setNamespace} namespaces={namespaces} />
+      </Toolbar>
       <Box sx={cardGrid(200)}>
         {stats.map(stat => (
           <StatCard key={stat.id} stat={stat} />

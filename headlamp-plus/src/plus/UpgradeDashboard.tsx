@@ -4,7 +4,8 @@ import React from 'react';
 import { cardGrid, Panel, RouteLink, Stat, StatCard, twoColumns } from '../overview/blocks';
 import { Issue, NodeJson } from '../overview/clusterHealth';
 import { ServicePicker } from '../overview/usePrometheus';
-import { AttentionPanel, DashboardShell, DataTable } from './shell';
+import { inNamespace, namespacesOf } from './namespaceFilter';
+import { AttentionPanel, DashboardShell, DataTable, NamespaceSelect, Toolbar } from './shell';
 import {
   blockingPdbs,
   DEPRECATED_QUERY,
@@ -29,19 +30,23 @@ export function UpgradeDashboard() {
     ['Nodes', nodes],
     ['Pod Disruption Budgets', pdbs],
   ]);
+  // Node versions and deprecated APIs are cluster-wide; the namespace narrows the budgets.
+  const [namespace, setNamespace] = React.useState('');
+  const namespaces = namespacesOf(pdbs.data);
+  const pdbList = React.useMemo(() => inNamespace(pdbs.data, namespace), [pdbs.data, namespace]);
   const apiServer = version.data?.gitVersion;
   const versions = kubeletVersions(nodes.data ?? [], apiServer);
-  const blocking = blockingPdbs(pdbs.data ?? []);
+  const blocking = blockingPdbs(pdbList);
   const apis = deprecated.results ? deprecatedApis(deprecated.results[0]) : undefined;
   const issues: Issue[] = React.useMemo(
     () => [
       ...skewIssues(versions, apiServer),
-      ...pdbIssues(pdbs.data ?? []),
+      ...pdbIssues(pdbList),
       ...deprecatedIssues(apis ?? [], apiServer),
     ],
     // versions and apis follow from these.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [nodes.data, apiServer, pdbs.data, deprecated.results]
+    [nodes.data, apiServer, pdbList, deprecated.results]
   );
   const oldest = versions.reduce<number | undefined>(
     (max, row) => (row.behind === undefined ? max : Math.max(max ?? 0, row.behind)),
@@ -79,7 +84,7 @@ export function UpgradeDashboard() {
       id: 'pdbs',
       label: 'Blocking budgets',
       value: pdbs.data ? blocking.length : '—',
-      caption: `of ${pdbs.data?.length ?? 0} disruption budgets`,
+      caption: `of ${pdbList.length} disruption budgets`,
       icon: 'mdi:hand-back-left-outline',
       tone: blocking.length > 0 ? 'warning' : 'success',
     },
@@ -101,6 +106,15 @@ export function UpgradeDashboard() {
       issues={issues}
       {...status}
     >
+      <Toolbar>
+        <NamespaceSelect value={namespace} onChange={setNamespace} namespaces={namespaces} />
+        {namespace && (
+          <Typography variant="body2" color="text.secondary">
+            The namespace narrows the disruption budgets; kubelet versions and deprecated APIs are
+            cluster-wide.
+          </Typography>
+        )}
+      </Toolbar>
       <Box sx={cardGrid(200)}>
         {stats.map(stat => (
           <StatCard key={stat.id} stat={stat} />

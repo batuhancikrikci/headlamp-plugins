@@ -217,6 +217,12 @@ import { UpgradeDashboard } from './UpgradeDashboard';
 
 const inRouter = (element: React.ReactElement) => render(<MemoryRouter>{element}</MemoryRouter>);
 
+/** Picks a namespace in the dashboard's namespace picker. */
+async function pickNamespace(name: string) {
+  fireEvent.mouseDown(await screen.findByLabelText('Namespace'));
+  fireEvent.click(await screen.findByRole('option', { name }));
+}
+
 describe('dashboards', () => {
   it('storage: released volumes, the default class and full volumes', async () => {
     inRouter(<StorageDashboard />);
@@ -253,6 +259,49 @@ describe('dashboards', () => {
     ).toBeTruthy();
     expect(screen.getAllByText('Blocks node drains').length).toBeGreaterThan(0);
     expect(await screen.findByText('Deprecated, removed in 1.35')).toBeTruthy();
+  });
+
+  it('storage: a namespace keeps its claims and their volumes', async () => {
+    inRouter(<StorageDashboard />);
+    expect(await screen.findByText('Released')).toBeTruthy();
+    await pickNamespace('shop');
+    expect(await screen.findByText('Volume 95% full')).toBeTruthy();
+    // pv-old is not bound to a claim of shop.
+    expect(screen.queryByText('Released')).toBeNull();
+    expect(screen.getByText('Claims of shop, their volumes and storage classes')).toBeTruthy();
+  });
+
+  it('network: a namespace keeps its services', async () => {
+    inRouter(<NetworkDashboard />);
+    expect(await screen.findByText('No external address')).toBeTruthy();
+    await pickNamespace('monitoring');
+    expect(screen.queryByText('No external address')).toBeNull();
+  });
+
+  it('security: a namespace keeps its pods and service accounts', async () => {
+    inRouter(<SecurityDashboard />);
+    expect(await screen.findByText('ci/deployer')).toBeTruthy();
+    await pickNamespace('shop');
+    expect(screen.queryByText('ci/deployer')).toBeNull();
+    expect(screen.getAllByText('Privileged container').length).toBeGreaterThan(1);
+  });
+
+  it('jobs: a namespace keeps its cron jobs', async () => {
+    inRouter(<JobsDashboard />);
+    expect(await screen.findByText('@hourly')).toBeTruthy();
+    await pickNamespace('ops');
+    expect(screen.getByText('@hourly')).toBeTruthy();
+    expect(screen.getByText('Cron jobs, their runs and the jobs of ops')).toBeTruthy();
+  });
+
+  it('upgrade: a namespace narrows the budgets only', async () => {
+    inRouter(<UpgradeDashboard />);
+    expect((await screen.findAllByText('Blocks node drains')).length).toBeGreaterThan(0);
+    await pickNamespace('shop');
+    expect(screen.getAllByText('Blocks node drains').length).toBeGreaterThan(0);
+    expect(
+      screen.getByText(/kubelet versions and deprecated APIs\s+are cluster-wide/)
+    ).toBeTruthy();
   });
 
   it('efficiency: requested against used per workload', async () => {
