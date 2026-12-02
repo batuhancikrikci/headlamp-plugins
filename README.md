@@ -151,16 +151,16 @@ Eklentilerin ortak özellikleri:
 
 ### Eklentiler
 
-| Eklenti              | Açıklama                                                                                                           | Dizin                                    |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------- |
-| **Agent Router**     | Envoy AI Gateway / Agent Router: AI route'ları, servis backend'leri, güvenlik ve kota politikaları, MCP route'ları | [agentrouter](agentrouter/README.md)     |
-| **Cilium**           | Ağ politikaları, uç noktalar ve kimlikler, BGP, LB IPAM, egress gateway ve Envoy yapılandırması                    | [cilium](cilium/README.md)               |
-| **Envoy Gateway**    | Envoy Gateway politikaları ve kaynakları, ilişkiler, sihirbazlar                                                   | [envoy-gateway](envoy-gateway/README.md) |
-| **Gateway API**      | Gateway API için genel bakış, topoloji, dry-run ile inceleme, sihirbazlar                                          | [gateway](gateway/README.md)             |
-| **Headlamp Plus**    | Headlamp'in orijinal temaları, küme, iş yükü ve namespace panoları, aynı sekmede OIDC girişi                       | [headlamp-plus](headlamp-plus/README.md) |
-| **Inference Hub**    | KServe, llm-d, vLLM ve NVIDIA GPU Operator için AI/LLM platform konsolu                                            | [inference-hub](inference-hub/README.md) |
-| **Monitoring**       | kube-prometheus-stack / Prometheus Operator: alarmlar, silence'lar, PromQL, hedefler                               | [monitoring](monitoring/README.md)       |
-| **Multicluster Hub** | Open Cluster Management hub'ı: kümeler, placement'lar, ManifestWork, eklentiler, GitOps                            | [multi-cluster](multi-cluster/README.md) |
+| Eklenti              | Açıklama                                                                                                                                                                       | Dizin                                    |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------- |
+| **Agent Router**     | Envoy AI Gateway / Agent Router: AI route'ları, servis backend'leri, güvenlik ve kota politikaları, MCP route'ları                                                             | [agentrouter](agentrouter/README.md)     |
+| **Cilium**           | Ağ politikaları, uç noktalar ve kimlikler, BGP, LB IPAM, egress gateway ve Envoy yapılandırması                                                                                | [cilium](cilium/README.md)               |
+| **Envoy Gateway**    | Envoy Gateway politikaları ve kaynakları, ilişkiler, sihirbazlar                                                                                                               | [envoy-gateway](envoy-gateway/README.md) |
+| **Gateway API**      | Gateway API için genel bakış, topoloji, dry-run ile inceleme, sihirbazlar                                                                                                      | [gateway](gateway/README.md)             |
+| **Headlamp Plus**    | Headlamp'in orijinal temaları, küme, iş yükü ve namespace panoları, olay, imaj, kota ve son değişiklik sayfaları, hazır olma ve revizyon görünümleri, aynı sekmede OIDC girişi | [headlamp-plus](headlamp-plus/README.md) |
+| **Inference Hub**    | KServe, llm-d, vLLM ve NVIDIA GPU Operator için AI/LLM platform konsolu                                                                                                        | [inference-hub](inference-hub/README.md) |
+| **Monitoring**       | kube-prometheus-stack / Prometheus Operator: alarmlar, silence'lar, PromQL, hedefler                                                                                           | [monitoring](monitoring/README.md)       |
+| **Multicluster Hub** | Open Cluster Management hub'ı: kümeler, placement'lar, ManifestWork, eklentiler, GitOps                                                                                        | [multi-cluster](multi-cluster/README.md) |
 
 ### Depo yapısı
 
