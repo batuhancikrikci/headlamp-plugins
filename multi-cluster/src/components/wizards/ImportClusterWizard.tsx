@@ -6,7 +6,6 @@
 import { Alert, Box, Checkbox, FormControlLabel, Typography } from '@mui/material';
 import React from 'react';
 import { useHistory } from 'react-router-dom';
-import { CodeBlock } from '../../common/CodeBlock';
 import { FieldGrid, FormSection, SelectInput, TextInput } from '../../common/form/Fields';
 import { SetupWizardDialog } from '../../common/form/SetupWizardDialog';
 import { ValidationError } from '../../common/form/types';
@@ -25,11 +24,12 @@ import {
   ManagedClusterSetJson,
   setSelectorType,
 } from '../../resources/models/cluster';
-import { importClusterResources, ImportClusterState, joinCommand } from '../../utils/wizards';
+import { importClusterResources, ImportClusterState } from '../../utils/wizards';
 import { KeyValueEditor } from '../common/form/SelectorEditor';
 import { makeRefObject } from '../common/ResourceRefLink';
 import { StringArray } from '../common/Shared';
 import { useApiVersion } from './Common';
+import { JoinCommand } from './JoinCommand';
 
 export function ImportClusterWizard({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useText();
@@ -212,7 +212,7 @@ export function ImportClusterWizard({ open, onClose }: { open: boolean; onClose:
           ),
           content: (
             <Box>
-              <CodeBlock value={joinCommand(state.name)} />
+              <JoinCommand name={state.name} />
               <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
                 {t(
                   'The klusterlet then creates a certificate signing request on the hub. Approve it on the cluster page (or with "clusteradm accept --clusters {{name}}"); unless auto-approval is configured, the cluster stays "Pending join" until then.',

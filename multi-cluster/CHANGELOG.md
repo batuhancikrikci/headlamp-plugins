@@ -25,6 +25,12 @@ All notable changes to the Multicluster Hub plugin are documented here. The form
   MultipleHubs, ExecutorValidatingCaches, RawFeedbackJsonString, ManifestWorkApplyLogs and
   ManifestWorkApplyMetrics, the spoke gates of clusteradm v1.4). Older clusteradm versions may
   reject the names they do not know.
+- The join command is ready to run: when the Join step opens, the wizard asks the TokenRequest API
+  for a one-hour token of `open-cluster-management/agent-registration-bootstrap` (as
+  `clusteradm get token` does; no Secret is read, the token is not stored) and fills in the hub
+  API server Headlamp connects to, or the one in `kube-public/cluster-info` when Headlamp runs
+  inside the hub. Without the permission or the ServiceAccount the token stays a placeholder with
+  the reason.
 
 ## [0.2.1] — 2026-11-11
 

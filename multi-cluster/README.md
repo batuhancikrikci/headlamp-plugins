@@ -89,7 +89,7 @@ are YAML only.
 
 **Wizards** (each ends with a review step showing the generated YAML):
 
-1. _Import a cluster_ — ManagedCluster (accepted), cluster set, add-ons, `clusteradm join` with every klusterlet feature gate turned on (`--feature-gates`, the gates of clusteradm v1.4)
+1. _Import a cluster_ — ManagedCluster (accepted), cluster set, add-ons, and a ready-to-run `clusteradm join` with a new one-hour token, the hub API server address and every klusterlet feature gate turned on (`--feature-gates`, the gates of clusteradm v1.4)
    command; then the cluster page shows the agent's CSR with an Approve button.
 2. _Create a placement_ — namespace, cluster sets (creates missing bindings), label / claim /
    CEL predicates, prioritizers, tolerations, spread, preview of matching clusters.
@@ -210,7 +210,14 @@ Read access to the OCM kinds is enough for the views. Creating objects needs the
 - Argo CD refresh / sync: `patch` on `applications.argoproj.io`; the Argo CD cluster views list
   `secrets` with the label `argocd.argoproj.io/secret-type=cluster` (only metadata is displayed);
 - the documentation tab and version-dependent fields read CRDs (`get` on
-  `customresourcedefinitions`); without it they fall back to hints.
+  `customresourcedefinitions`); without it they fall back to hints;
+- the join command of the import wizard: `create` on `serviceaccounts/token` for
+  `open-cluster-management/agent-registration-bootstrap` (the ServiceAccount `clusteradm init`
+  creates) and, when Headlamp runs inside the hub, `get` on the `kube-public/cluster-info`
+  ConfigMap. This is the one place the plugin puts a credential on the page: when the Join step
+  opens it asks the TokenRequest API for a one-hour token, as `clusteradm get token` does, and
+  shows it in the command. No Secret is read and the token is not stored. Without the
+  permission the command keeps a placeholder for the token.
 
 ### Configuration
 
@@ -389,7 +396,7 @@ YAML ile düzenlenir.
 
 **Sihirbazlar** (her biri üretilen YAML'i gösteren bir inceleme adımıyla biter):
 
-1. _Import a cluster_ — ManagedCluster (kabul edilmiş), cluster set, eklentiler, klusterlet'in bütün feature gate'leri açık bir `clusteradm join` (`--feature-gates`, clusteradm v1.4'ün gate'leri)
+1. _Import a cluster_ — ManagedCluster (kabul edilmiş), cluster set, eklentiler ve yeni bir saatlik token, hub API sunucu adresi ve klusterlet'in bütün feature gate'leri açık (`--feature-gates`, clusteradm v1.4'ün gate'leri) doğrudan çalıştırılabilir bir `clusteradm join`
    komutu; ardından küme sayfası agent'ın CSR'ını bir Approve düğmesiyle gösterir.
 2. _Create a placement_ — namespace, cluster set'ler (eksik binding'leri oluşturur), etiket / claim /
    CEL koşulları, önceliklendiriciler, toleration'lar, dağılım, eşleşen kümelerin önizlemesi.
@@ -511,7 +518,13 @@ Görünümler için OCM türlerinde okuma yetkisi yeterlidir. Nesne oluşturmak 
   `argocd.argoproj.io/secret-type=cluster` etiketli `secrets` nesnelerini listeler (yalnızca
   metaveri gösterilir);
 - belge sekmesi ve sürüme bağlı alanlar CRD'leri okur (`customresourcedefinitions` üzerinde `get`);
-  yetki yoksa ipuçlarına geri dönülür.
+  yetki yoksa ipuçlarına geri dönülür;
+- içe aktarma sihirbazının join komutu: `open-cluster-management/agent-registration-bootstrap`
+  için (`clusteradm init`'in oluşturduğu ServiceAccount) `serviceaccounts/token` üzerinde `create`
+  ve Headlamp hub'ın içinde çalışıyorsa `kube-public/cluster-info` ConfigMap'i üzerinde `get`.
+  Eklentinin sayfaya kimlik bilgisi koyduğu tek yer burasıdır: Join adımı açılınca, `clusteradm get
+token` gibi TokenRequest API'sinden bir saatlik bir token ister ve komutta gösterir. Hiçbir
+  Secret okunmaz ve token saklanmaz. Yetki yoksa komutta token için yer tutucu kalır.
 
 ### Yapılandırma
 

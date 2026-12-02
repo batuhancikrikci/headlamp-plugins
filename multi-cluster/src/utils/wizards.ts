@@ -133,10 +133,10 @@ export const JOIN_FEATURE_GATES = [
  * `clusteradm join` command for the managed cluster (token from `clusteradm get token`), with
  * every klusterlet feature gate turned on.
  */
-export function joinCommand(cluster: string, hubURL?: string): string {
+export function joinCommand(cluster: string, hubURL?: string, token?: string): string {
   return [
     'clusteradm join \\',
-    '  --hub-token <token from "clusteradm get token" on the hub> \\',
+    `  --hub-token ${token || '<token from "clusteradm get token" on the hub>'} \\`,
     `  --hub-apiserver ${hubURL || '<hub API server URL>'} \\`,
     `  --cluster-name ${cluster || '<cluster name>'} \\`,
     `  --feature-gates=${JOIN_FEATURE_GATES.map(gate => `${gate}=true`).join(',')}`,
