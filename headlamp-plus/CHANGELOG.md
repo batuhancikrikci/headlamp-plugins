@@ -30,6 +30,8 @@ All notable changes to the Headlamp Plus plugin are documented here. The format 
 
 - **Quotas and limits** (Headlamp Plus › Quotas and limits): the use of every ResourceQuota of the cluster, fullest first and coloured at 75 % and 90 %; the default requests and limits, min and max of every LimitRange; and the namespaces that run pods without a quota (system namespaces left out).
 
+- **Recent changes** (Headlamp Plus › Recent changes): the objects of 16 kinds (workloads, services, configuration, claims, networking, autoscaling, RBAC, namespaces) changed in the last hour, day or week, newest first, with the field manager that changed them (`metadata.managedFields`: kubectl, Helm, Argo CD, a controller…) and whether they were created. Status updates do not count, controller changes can be hidden, and Secrets are not read, because listing them returns their data.
+
 ## [0.2.0] — 2026-11-10
 
 ### Added

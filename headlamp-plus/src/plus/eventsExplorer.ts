@@ -120,6 +120,12 @@ const ROUTES: Record<string, string> = {
   ReplicaSet: 'ReplicaSet',
   ConfigMap: 'configMap',
   HorizontalPodAutoscaler: 'horizontalPodAutoscaler',
+  NetworkPolicy: 'networkPolicy',
+  ServiceAccount: 'serviceAccount',
+  Role: 'role',
+  RoleBinding: 'roleBinding',
+  ClusterRole: 'clusterrole',
+  ClusterRoleBinding: 'clusterRoleBinding',
 };
 
 export function routeOf(

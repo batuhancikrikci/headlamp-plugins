@@ -36,6 +36,7 @@ Target: **Headlamp 0.45.0**, `@kinvolk/headlamp-plugin` **0.14.x**.
 | Events explorer                       | Headlamp Plus › Events: the events of the whole cluster over 15 minutes to 24 hours, filtered by type, namespace and text, with counts, a timeline, the most frequent reasons and the objects with the most warnings (`src/plus/EventsPage.tsx`). Kubernetes keeps events for about an hour by default                                                                                                                           |
 | Image inventory                       | Headlamp Plus › Images: the container images of the running and pending pods with their registry, pods, namespaces and pull policy; flags images that pull latest (or have no tag) and tags that run as several digests; filters by text, namespace and flags (`src/plus/ImagesPage.tsx`)                                                                                                                                        |
 | Quotas and limits                     | Headlamp Plus › Quotas and limits: the use of every ResourceQuota of the cluster (fullest first, warning at 75 % and 90 %), the defaults, min and max of every LimitRange, and the namespaces that run pods without a quota (`src/plus/QuotasPage.tsx`)                                                                                                                                                                          |
+| Recent changes                        | Headlamp Plus › Recent changes: the objects changed in the last hour, day or week, newest first, with the field manager that changed them (kubectl, Helm, Argo CD, a controller…) and whether they were created; status updates do not count, controller changes can be hidden, Secrets are not read (`src/plus/ChangesPage.tsx`)                                                                                                |
 
 The plugin can be disabled or removed from Settings > Plugins like any other plugin; Headlamp then
 returns to its stock themes and language selector.
@@ -161,6 +162,13 @@ API versions are discovered at runtime; the table lists the versions used during
 - **Dashboards:** registered on Headlamp's `/` and `/workloads` routes so they replace the stock
   pages (plugin routes match first). Charts added with `registerOverviewChartsProcessor` are not shown.
   The namespace dashboard is added to Headlamp's namespace page as a details section.
+- **Headlamp Plus pages and actions:** the pages under "Headlamp Plus" and the warnings panel,
+  the health chip and the readiness section read their lists through the API proxy with the
+  user's permissions (the health chip and the pages every 15 to 60 seconds, not watched). Lists
+  the user may not read are reported on the page. Pod usage needs the metrics API.
+- **Limits of the plugin API (Headlamp 0.45):** only the Pods table has an id plugins can add
+  columns to; bulk delete in the lists cannot be changed, so the protected-namespace check only
+  covers the Delete action of the details pages.
 - **Usage trend:** container usage from cAdvisor (`container_cpu_usage_seconds_total`,
   `container_memory_working_set_bytes`). The allocatable capacity line uses today's nodes, so it
   does not show past changes of the node pool.
@@ -209,7 +217,8 @@ src/
   language.ts               English-only language lock
   styles.ts                 Global CSS refinements and hiding rules
   oidcRedirect.ts           Web: OIDC sign-in in the same tab
-  overview/                 Cluster and Workloads dashboards
+  overview/                 Cluster, Workloads and namespace dashboards, usage trend
+  plus/                     Headlamp Plus pages, columns, sections, actions and panels
 scripts/
   build-icons.mjs           Offline icon bundle (src/icons/bundle.json)
   deploy.mjs                Build and install into the local Headlamp desktop app
@@ -259,6 +268,7 @@ Hedef: **Headlamp 0.45.0**, `@kinvolk/headlamp-plugin` **0.14.x**.
 | Olay gezgini                            | Headlamp Plus › Events: kümenin bütün olayları, 15 dakikadan 24 saate, tür, namespace ve metne göre süzülerek; sayılar, zaman çizelgesi, en sık nedenler ve en çok uyarı alan nesnelerle (`src/plus/EventsPage.tsx`). Kubernetes olayları varsayılan olarak yaklaşık bir saat tutar                                                                                                                                                                                            |
 | İmaj envanteri                          | Headlamp Plus › Images: çalışan ve bekleyen pod'ların container imajları registry, pod, namespace ve pull politikasıyla; latest çeken (ya da etiketsiz) imajları ve birden çok digest ile çalışan etiketleri işaretler; metne, namespace'e ve işaretlere göre süzer (`src/plus/ImagesPage.tsx`)                                                                                                                                                                                |
 | Kotalar ve limitler                     | Headlamp Plus › Quotas and limits: kümedeki her ResourceQuota'nın kullanımı (en dolu önce, %75 ve %90'da uyarı), her LimitRange'in varsayılanları, alt ve üst sınırları ve kotası olmadan pod çalıştıran namespace'ler (`src/plus/QuotasPage.tsx`)                                                                                                                                                                                                                             |
+| Son değişiklikler                       | Headlamp Plus › Recent changes: son bir saatte, günde ya da haftada değişen nesneler, en yeniden eskiye, onları değiştiren field manager'la (kubectl, Helm, Argo CD, bir denetleyici…) ve oluşturulup oluşturulmadıklarıyla; status güncellemeleri sayılmaz, denetleyici değişiklikleri gizlenebilir, Secret'lar okunmaz (`src/plus/ChangesPage.tsx`)                                                                                                                          |
 
 Eklenti diğer eklentiler gibi Settings > Plugins üzerinden kapatılabilir veya kaldırılabilir; Headlamp
 bu durumda standart temalarına ve dil seçicisine döner.
@@ -383,6 +393,13 @@ API sürümleri çalışma zamanında keşfedilir; tabloda geliştirme ve test s
 - **Panolar:** stok sayfaların yerine geçmeleri için Headlamp'in `/` ve `/workloads` rotalarına
   kaydedilir (eklenti rotaları önce eşleşir). `registerOverviewChartsProcessor` ile eklenen grafikler
   gösterilmez. Namespace panosu Headlamp'in namespace sayfasına bir detay bölümü olarak eklenir.
+- **Headlamp Plus sayfaları ve eylemleri:** "Headlamp Plus" altındaki sayfalar, uyarılar paneli,
+  sağlık rozeti ve hazır olma bölümü listelerini kullanıcının yetkileriyle API proxy üzerinden
+  okur (rozet ve sayfalar 15 ile 60 saniyede bir, canlı izlenmez). Kullanıcının okuyamadığı
+  listeler sayfada belirtilir. Pod kullanımı metrics API gerektirir.
+- **Plugin API'sinin sınırları (Headlamp 0.45):** plugin'lerin sütun ekleyebildiği tek tablo Pod
+  tablosudur; listelerdeki toplu silme değiştirilemez, bu yüzden korumalı namespace kontrolü
+  yalnızca detay sayfalarındaki Delete eylemini kapsar.
 - **Kullanım trendi:** cAdvisor'dan gelen container kullanımı (`container_cpu_usage_seconds_total`,
   `container_memory_working_set_bytes`). Ayrılabilir kapasite çizgisi bugünkü node'ları kullanır;
   node havuzunun geçmişteki değişimlerini göstermez.
@@ -431,7 +448,8 @@ src/
   language.ts               Yalnızca İngilizce dil kilidi
   styles.ts                 Genel CSS iyileştirmeleri ve gizleme kuralları
   oidcRedirect.ts           Web: aynı sekmede OIDC girişi
-  overview/                 Küme ve iş yükü panoları
+  overview/                 Küme, iş yükü ve namespace panoları, kullanım trendi
+  plus/                     Headlamp Plus sayfaları, sütunları, bölümleri, eylemleri ve panelleri
 scripts/
   build-icons.mjs           Çevrimdışı ikon paketi (src/icons/bundle.json)
   deploy.mjs                Derler ve yerel Headlamp masaüstüne kurar

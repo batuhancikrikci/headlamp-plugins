@@ -3,6 +3,7 @@
  * the routes and the cards of the group's home page come from this list.
  */
 import React from 'react';
+import { ChangesPage } from './ChangesPage';
 import { EventsPage } from './EventsPage';
 import { ImagesPage } from './ImagesPage';
 import { QuotasPage } from './QuotasPage';
@@ -40,6 +41,13 @@ export const PLUS_PAGES: PlusPage[] = [
     icon: 'mdi:gauge',
     description: 'ResourceQuota use and LimitRange defaults of every namespace in one place.',
     component: QuotasPage,
+  },
+  {
+    path: 'changes',
+    label: 'Recent changes',
+    icon: 'mdi:history',
+    description: 'Objects changed in the last hour to week, and by which tool or user.',
+    component: ChangesPage,
   },
 ];
 
