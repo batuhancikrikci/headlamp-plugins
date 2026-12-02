@@ -20,6 +20,8 @@ All notable changes to the Headlamp Plus plugin are documented here. The format 
 
 - **Cluster health chip** in the app bar while a cluster is open: the errors and warnings of the cluster, counted with the rules of the cluster overview from nodes, pods, deployments, stateful and daemon sets read once a minute (not watched, to stay light on every page). A click opens the cluster overview.
 
+- **Warnings panel** at the bottom while a cluster is open: a thin bar with the number of Warning events of the last 15 minutes (read every 15 seconds); opened, it lists them newest first with the object, reason, message and how often they happened. Whether it is open is remembered in the browser.
+
 ## [0.2.0] — 2026-11-10
 
 ### Added

@@ -8,6 +8,7 @@ import {
   registerDetailsViewSectionsProcessor,
   registerResourceTableColumnsProcessor,
   registerRoute,
+  registerUIPanel,
 } from '@kinvolk/headlamp-plugin/lib';
 import { ErrorBoundary, withBoundary } from './common/ErrorBoundary';
 import { PLUGIN_NAME } from './config';
@@ -22,6 +23,7 @@ import { podTableColumns } from './plus/PodColumns';
 import { READINESS_KINDS, ReadinessSection } from './plus/ReadinessSection';
 import { RevisionsSection } from './plus/RevisionsSection';
 import { SafeDeleteButton } from './plus/SafeDeleteButton';
+import { WarningsPanel } from './plus/WarningsPanel';
 import { injectGlobalStyles } from './styles';
 import { hideForeignThemeCards, persistTheme, ThemeLock } from './themeLock';
 import { darkTheme, lightTheme } from './themes';
@@ -30,6 +32,7 @@ registerAppTheme(lightTheme);
 registerAppTheme(darkTheme);
 registerAppBarAction(ThemeLock);
 registerAppBarAction(HealthChip);
+registerUIPanel({ id: 'headlamp-plus-warnings', side: 'bottom', component: WarningsPanel });
 // Same path, name and sidebar item as Headlamp's stock pages: plugin routes are matched first,
 // so these dashboards take their place.
 registerRoute({
