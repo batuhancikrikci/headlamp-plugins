@@ -16,6 +16,7 @@ import { completeOidcReturn, installOidcRedirect } from './oidcRedirect';
 import { ClusterOverview } from './overview/ClusterOverview';
 import { NamespaceOverview } from './overview/NamespaceOverview';
 import { WorkloadsOverview } from './overview/WorkloadsOverview';
+import { CopyMenu } from './plus/CopyMenu';
 import { podTableColumns } from './plus/PodColumns';
 import { READINESS_KINDS, ReadinessSection } from './plus/ReadinessSection';
 import { RevisionsSection } from './plus/RevisionsSection';
@@ -117,16 +118,23 @@ registerResourceTableColumnsProcessor(function addPodColumns({ id, columns }) {
   return [...columns.filter(c => !ids.has((c as { id?: string }).id ?? '')), ...own];
 });
 
-// Delete asks for the object's name in protected namespaces. Headlamp swaps any action with the
-// DELETE id for its own button, so ours takes another id in the same place.
+// A Copy menu (kubectl commands, clean YAML), and Delete asks for the object's name in protected
+// namespaces. Headlamp swaps any action with the DELETE id for its own button, so ours takes
+// another id in the same place.
 registerDetailsViewHeaderActionsProcessor({
   id: 'headlamp-plus-header-actions',
-  processor: (resource, actions) =>
-    actions.map(action =>
-      action.id === DetailsViewDefaultHeaderActions.DELETE && resource
-        ? { id: 'headlamp-plus-safe-delete', action: SafeDeleteButton }
-        : action
-    ),
+  processor: (resource, actions) => {
+    if (!resource) return actions;
+    const next = actions
+      .filter(action => action.id !== 'headlamp-plus-copy')
+      .map(action =>
+        action.id === DetailsViewDefaultHeaderActions.DELETE
+          ? { id: 'headlamp-plus-safe-delete', action: SafeDeleteButton }
+          : action
+      );
+    // Copy goes first, before Headlamp's edit and delete actions.
+    return [{ id: 'headlamp-plus-copy', action: CopyMenu }, ...next];
+  },
 });
 
 /** DOM checks run at most once per animation frame to stay cheap on large tables. */

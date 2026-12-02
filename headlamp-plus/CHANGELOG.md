@@ -16,6 +16,8 @@ All notable changes to the Headlamp Plus plugin are documented here. The format 
 
 - **Protected namespaces**: on a details page, Delete asks for the object's name when the object is in a protected namespace — `kube-system`, `kube-public`, `kube-node-lease`, or any namespace labelled `headlamp-plus/protected=true` — or is such a namespace. Elsewhere Headlamp's own Delete button is kept. Bulk delete from the lists is not covered, because plugins cannot change it.
 
+- **Copy menu** on every details page: the `kubectl get -o yaml`, `kubectl describe` and, for pods, `kubectl logs` commands for the object, or its YAML without the status, `managedFields`, `resourceVersion`, `uid` and the other fields the server sets.
+
 ## [0.2.0] — 2026-11-10
 
 ### Added
