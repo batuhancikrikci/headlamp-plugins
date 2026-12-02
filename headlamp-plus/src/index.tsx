@@ -16,6 +16,7 @@ import { NamespaceOverview } from './overview/NamespaceOverview';
 import { WorkloadsOverview } from './overview/WorkloadsOverview';
 import { podTableColumns } from './plus/PodColumns';
 import { READINESS_KINDS, ReadinessSection } from './plus/ReadinessSection';
+import { RevisionsSection } from './plus/RevisionsSection';
 import { injectGlobalStyles } from './styles';
 import { hideForeignThemeCards, persistTheme, ThemeLock } from './themeLock';
 import { darkTheme, lightTheme } from './themes';
@@ -49,10 +50,11 @@ function sectionId(section: unknown): string | undefined {
 }
 
 const READINESS_SECTION_ID = 'headlamp-plus.readiness';
+const REVISIONS_SECTION_ID = 'headlamp-plus.revisions';
 
 /** Sections this plugin adds to a details page, placed right below the object's metadata. */
 function plusSections(resource: { kind?: string; metadata: { name: string }; jsonData: unknown }) {
-  const added: Array<{ id: string; section: React.ReactNode }> = [];
+  const added: Array<{ id: string; section: React.ReactNode; last?: boolean }> = [];
   if (resource.kind === 'Namespace') {
     added.push({
       id: NAMESPACE_SECTION_ID,
@@ -75,6 +77,19 @@ function plusSections(resource: { kind?: string; metadata: { name: string }; jso
       ),
     });
   }
+  if (resource.kind === 'Deployment') {
+    added.push({
+      id: REVISIONS_SECTION_ID,
+      last: true,
+      section: (
+        <ErrorBoundary>
+          <RevisionsSection
+            json={resource.jsonData as Parameters<typeof RevisionsSection>[0]['json']}
+          />
+        </ErrorBoundary>
+      ),
+    });
+  }
   return added;
 }
 
@@ -83,9 +98,11 @@ registerDetailsViewSectionsProcessor(function addPlusSections(resource, sections
   const present = new Set(sections.map(sectionId));
   const added = plusSections(resource).filter(s => !present.has(s.id));
   if (added.length === 0) return sections;
+  const top = added.filter(s => !s.last).map(({ id, section }) => ({ id, section }));
+  const last = added.filter(s => s.last).map(({ id, section }) => ({ id, section }));
   const after = sections.findIndex(s => sectionId(s) === DefaultDetailsViewSection.METADATA);
   const at = after >= 0 ? after + 1 : Math.min(1, sections.length);
-  return [...sections.slice(0, at), ...added, ...sections.slice(at)];
+  return [...sections.slice(0, at), ...top, ...sections.slice(at), ...last];
 });
 
 // Usage and last restart columns in Headlamp's Pods table. Other lists have no table id in

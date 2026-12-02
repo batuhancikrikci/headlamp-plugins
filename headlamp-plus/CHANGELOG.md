@@ -12,6 +12,8 @@ All notable changes to the Headlamp Plus plugin are documented here. The format 
 
 - **Readiness section** on the Pod, Deployment, StatefulSet and DaemonSet pages, right below the metadata: ready, or why not, from the status and the namespace's recent warning events (refreshed every 15 seconds) — not scheduled, init container failures, image pull and configuration errors, crash loops with the last exit (and a hint for OOMKilled), containers stuck in creation with the mount events, readiness probe failures, out-of-memory restarts and evictions. Workloads add failed pod creation (for example a quota) and stalled rollouts, and merge the same finding across their pods.
 
+- **Deployment revisions** at the end of the Deployment page: the revisions it rolled out (its ReplicaSets, by owner) with their age, ready pods, images and `kubernetes.io/change-cause`, and a line diff of the pod templates of any two (current against the previous one by default, without the `pod-template-hash` label).
+
 ## [0.2.0] — 2026-11-10
 
 ### Added
