@@ -3,8 +3,8 @@ import { THEME_DARK, THEME_LIGHT } from './config';
 
 type AppTheme = Parameters<typeof registerAppTheme>[0];
 
-// Headlamp's stock "light" and "dark" themes (0.45.0), unchanged apart from the name. Font and
-// background defaults are left to Headlamp so its original look is kept.
+// Headlamp's stock "light" and "dark" themes (0.45.0), unchanged apart from the name and the 8px
+// corners. Font and background defaults are left to Headlamp so its original colours are kept.
 
 export const lightTheme: AppTheme = {
   name: THEME_LIGHT,
@@ -23,7 +23,7 @@ export const lightTheme: AppTheme = {
   },
   navbar: { background: '#f0f0f0', color: '#292827' },
   buttonTextTransform: 'none',
-  radius: 6,
+  radius: 8,
 };
 
 export const darkTheme: AppTheme = {
@@ -42,5 +42,5 @@ export const darkTheme: AppTheme = {
     actionBackground: '#1b1a19',
   },
   buttonTextTransform: 'none',
-  radius: 6,
+  radius: 8,
 };

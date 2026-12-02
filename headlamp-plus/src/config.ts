@@ -16,3 +16,8 @@ export const LOCKED_LANGUAGE = 'en';
 export const HIDDEN_ATTR = `data-${PLUGIN_NAME}-hidden`;
 /** CSS variable holding the active theme's primary colour. */
 export const PRIMARY_VAR = `--${PLUGIN_NAME}-primary`;
+/** Attribute on <html> holding the active theme's mode (light or dark) for the global styles. */
+export const MODE_ATTR = `data-${PLUGIN_NAME}-mode`;
+/** CSS variables of a soft status chip: its text and its background. */
+export const statusVar = (status: string, part: 'text' | 'bg') =>
+  `--${PLUGIN_NAME}-${status}-${part}`;

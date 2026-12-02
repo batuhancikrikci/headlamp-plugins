@@ -3,12 +3,15 @@ import { useEffect } from 'react';
 import { useStore } from 'react-redux';
 import {
   HIDDEN_ATTR,
+  MODE_ATTR,
   PLUGIN_NAME,
   PLUGIN_THEMES,
   PRIMARY_VAR,
+  statusVar,
   THEME_DARK,
   THEME_LIGHT,
 } from './config';
+import { softChip, STATUSES } from './statusColors';
 import { darkTheme, lightTheme } from './themes';
 
 const THEME_STORAGE_KEY = 'headlampThemePreference';
@@ -110,7 +113,10 @@ export function createThemeEnforcer(store: ThemeStore): () => void {
  */
 export function ThemeLock() {
   const store = useStore<ThemeState>();
-  const { mode, primary } = useTheme().palette;
+  const palette = useTheme().palette;
+  const { mode, primary } = palette;
+  const surface = palette.background.paper;
+  const statusMains = STATUSES.map(s => palette[s].main).join(' ');
 
   useEffect(() => {
     const enforce = createThemeEnforcer(store);
@@ -121,8 +127,17 @@ export function ThemeLock() {
   useEffect(() => {
     const root = document.documentElement;
     root.style.colorScheme = mode;
+    root.setAttribute(MODE_ATTR, mode);
     root.style.setProperty(PRIMARY_VAR, primary.main);
-  }, [mode, primary.main]);
+    // Soft status chips: text and tint from the theme's own status colours.
+    for (const status of STATUSES) {
+      const chip = softChip(palette[status].main, surface, mode);
+      root.style.setProperty(statusVar(status, 'text'), chip.text);
+      root.style.setProperty(statusVar(status, 'bg'), chip.background);
+    }
+    // palette is read through the values listed here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, primary.main, surface, statusMains]);
 
   return null;
 }

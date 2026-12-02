@@ -46,6 +46,22 @@ All notable changes to the Headlamp Plus plugin are documented here. The format 
 
 - **Storage, Network, Security, Jobs, Upgrade readiness and Resource efficiency** pages under Headlamp Plus: claims, volumes and storage classes with the fullest volumes; services, endpoints, ingresses and NetworkPolicy coverage; pod isolation findings, Pod Security levels and cluster-admin bindings (Secrets are not read); cron jobs with their runs, missed schedules, failing streaks and runs outlasting their schedule; kubelet version skew, PodDisruptionBudgets that block drains and deprecated APIs still requested; and requested against used CPU and memory per workload, now or over the last 24 hours (no costs).
 
+### Changed
+
+- **A more modern look**, in the colours of Headlamp's own themes:
+  - hairline borders on cards, tables and the app bar (menus and popovers keep the theme's
+    divider);
+  - softer corners: 8px for buttons and fields, 12px for cards and dialogs (6px before);
+  - equal-width digits, so numbers line up in tables and counters;
+  - the selected sidebar item is an inset pill;
+  - a focus ring in the theme's primary colour for keyboard navigation;
+  - a light row hover in tables, with a short transition unless the system asks for reduced
+    motion;
+  - outlined buttons with a neutral border, so the filled button stands out as the main action;
+  - soft status chips: filled success, error, warning and info chips are a light tint of the
+    theme's status colour with that colour as text, darkened (light) or lightened (dark) only as
+    far as needed to read at 4.5:1.
+
 ### Fixed
 
 - **Stutter when changing pages**: the scrollbar was styled with `::-webkit-scrollbar` rules,
