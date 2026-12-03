@@ -8,6 +8,11 @@ All notable changes to the Multicluster Hub plugin are documented here. The form
 
 ### Fixed
 
+- The join command of the import wizard takes the hub API server address from the hub's
+  `kube-public/cluster-info` ConfigMap, the address the hub publishes for joining clusters, and
+  uses the address Headlamp connects to only when the ConfigMap has none. Headlamp running inside
+  the hub connects through the in-cluster service IP, which the join command used to get and
+  managed clusters cannot reach.
 - The guided action cards of the overview also highlight their background on hover, and the
   titles of the inventory cards, which open the section, highlight on hover and keyboard focus.
 - The cards of the overview have 12px corners in every theme, instead of following the theme's corner radius.

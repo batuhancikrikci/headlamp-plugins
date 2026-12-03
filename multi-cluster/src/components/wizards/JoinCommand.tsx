@@ -1,7 +1,7 @@
 /**
  * The ready-to-run join command of the import wizard. Shown when the Join step opens: a new
  * one-hour token of the bootstrap ServiceAccount (TokenRequest, as "clusteradm get token" does)
- * and the hub's API server address. The token only lives in this component; nothing stores it.
+ * and the hub's API server address from its cluster-info ConfigMap. The token only lives in this component; nothing stores it.
  */
 import { ApiProxy, K8s } from '@kinvolk/headlamp-plugin/lib';
 import { getCluster } from '@kinvolk/headlamp-plugin/lib/Utils';
@@ -28,26 +28,38 @@ function params(cluster: string) {
   return cluster ? { cluster } : {};
 }
 
-/** The hub's API server: Headlamp's connection, or cluster-info when that is in-cluster only. */
-function useHubServer(cluster: string): { server?: string; source?: 'headlamp' | 'cluster-info' } {
+/**
+ * The hub's API server: the address in the hub's kube-public/cluster-info ConfigMap, which is the
+ * one the hub publishes for clusters joining it. Without it, the address Headlamp connects to,
+ * unless that one only works inside the hub.
+ */
+function useHubServer(cluster: string): {
+  loading: boolean;
+  server?: string;
+  source?: 'headlamp' | 'cluster-info';
+} {
   const conf = K8s.useClustersConf() as Record<string, { server?: string }> | null;
   const own = conf?.[cluster]?.server;
-  const [fromInfo, setFromInfo] = React.useState<string | undefined>();
-  const inCluster = isInClusterServer(own);
+  // undefined while loading, null when the ConfigMap has no address or cannot be read.
+  const [fromInfo, setFromInfo] = React.useState<string | null | undefined>();
   React.useEffect(() => {
-    if (!inCluster) return;
     let cancelled = false;
+    setFromInfo(undefined);
     ApiProxy.request(CLUSTER_INFO_PATH, params(cluster))
       .then((cm: { data?: Record<string, string> }) => {
-        if (!cancelled) setFromInfo(serverFromClusterInfo(cm));
+        if (!cancelled) setFromInfo(serverFromClusterInfo(cm) || null);
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (!cancelled) setFromInfo(null);
+      });
     return () => {
       cancelled = true;
     };
-  }, [cluster, inCluster]);
-  if (!inCluster) return { server: own, source: 'headlamp' };
-  return fromInfo ? { server: fromInfo, source: 'cluster-info' } : {};
+  }, [cluster]);
+  if (fromInfo === undefined) return { loading: true };
+  if (fromInfo) return { loading: false, server: fromInfo, source: 'cluster-info' };
+  if (!isInClusterServer(own)) return { loading: false, server: own, source: 'headlamp' };
+  return { loading: false };
 }
 
 function useJoinToken(cluster: string): [TokenState, () => void] {
@@ -94,7 +106,7 @@ export function JoinCommand({ name }: { name: string }) {
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-      {token.status === 'loading' ? (
+      {token.status === 'loading' || hub.loading ? (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <CircularProgress size={16} />
           <Typography variant="body2">{t('Creating a join token…')}</Typography>
@@ -135,12 +147,16 @@ export function JoinCommand({ name }: { name: string }) {
         </Alert>
       )}
       <Typography variant="caption" color="text.secondary">
-        {hub.source === 'headlamp'
-          ? t('Hub API server: the address Headlamp connects to.')
+        {hub.loading
+          ? null
           : hub.source === 'cluster-info'
           ? t('Hub API server: from the kube-public/cluster-info ConfigMap of the hub.')
+          : hub.source === 'headlamp'
+          ? t(
+              'Hub API server: the address Headlamp connects to (the kube-public/cluster-info ConfigMap of the hub has none or cannot be read).'
+            )
           : t(
-              'The hub API server address could not be found (Headlamp runs inside the hub and cluster-info has none); put it in the command.'
+              'The hub API server address could not be found (cluster-info has none and Headlamp runs inside the hub); put it in the command.'
             )}
       </Typography>
     </Box>
