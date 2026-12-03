@@ -214,7 +214,8 @@ Read access to the OCM kinds is enough for the views. Creating objects needs the
 - the join command of the import wizard: `create` on `serviceaccounts/token` for
   `open-cluster-management/agent-registration-bootstrap` (the ServiceAccount `clusteradm init`
   creates) and `get` on the `kube-public/cluster-info` ConfigMap, whose address goes into the
-  command (without it, the address Headlamp connects to). This is the one place the plugin puts a credential on the page: when the Join step
+  command (without it, the address Headlamp connects to; only an `https://<DNS name>:<port>`
+  address is used, otherwise the command keeps a placeholder). This is the one place the plugin puts a credential on the page: when the Join step
   opens it asks the TokenRequest API for a one-hour token, as `clusteradm get token` does, and
   shows it in the command. No Secret is read and the token is not stored. Without the
   permission the command keeps a placeholder for the token.
@@ -522,7 +523,8 @@ Görünümler için OCM türlerinde okuma yetkisi yeterlidir. Nesne oluşturmak 
 - içe aktarma sihirbazının join komutu: `open-cluster-management/agent-registration-bootstrap`
   için (`clusteradm init`'in oluşturduğu ServiceAccount) `serviceaccounts/token` üzerinde `create`
   ve `kube-public/cluster-info` ConfigMap'i üzerinde `get`; komuttaki hub adresi buradan gelir (yoksa
-  Headlamp'in bağlandığı adres).
+  Headlamp'in bağlandığı adres; yalnızca `https://<DNS adı>:<port>` biçimindeki adres kullanılır,
+  değilse komutta yer tutucu kalır).
   Eklentinin sayfaya kimlik bilgisi koyduğu tek yer burasıdır: Join adımı açılınca, `clusteradm get
 token` gibi TokenRequest API'sinden bir saatlik bir token ister ve komutta gösterir. Hiçbir
   Secret okunmaz ve token saklanmaz. Yetki yoksa komutta token için yer tutucu kalır.

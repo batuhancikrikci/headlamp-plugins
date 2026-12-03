@@ -1,12 +1,35 @@
 import { describe, expect, it } from 'vitest';
-import { isInClusterServer, serverFromClusterInfo, tokenError } from './join';
+import { isExternalServer, serverFromClusterInfo, tokenError } from './join';
 
 describe('join helpers', () => {
-  it('recognises addresses only reachable inside the hub', () => {
-    expect(isInClusterServer('https://kubernetes.default.svc')).toBe(true);
-    expect(isInClusterServer('https://kubernetes.default.svc.cluster.local:443')).toBe(true);
-    expect(isInClusterServer(undefined)).toBe(true);
-    expect(isInClusterServer('https://hub.example:6443')).toBe(false);
+  it('accepts only https://<DNS name>:<port> addresses for the join command', () => {
+    for (const ok of [
+      'https://api.hub.example.local:6443',
+      'https://hub.example.com:443',
+      'https://api.hub-1.example.com:6443/',
+    ]) {
+      expect([ok, isExternalServer(ok)]).toEqual([ok, true]);
+    }
+    for (const bad of [
+      undefined,
+      '',
+      'https://10.96.0.1:443',
+      'https://192.168.1.10:6443',
+      'https://[fd00::1]:6443',
+      'https://kubernetes:443',
+      'https://kubernetes.default.svc',
+      'https://kubernetes.default.svc:443',
+      'https://kubernetes.default.svc.cluster.local:443',
+      'https://api.hub.svc:6443',
+      'https://hub.example.com',
+      'http://hub.example.com:6443',
+      'https://hub.example.com:6443/path',
+      'https://hub.example.com:99999',
+      'https://localhost:6443',
+      'hub.example.com:6443',
+    ]) {
+      expect([bad, isExternalServer(bad)]).toEqual([bad, false]);
+    }
   });
 
   it('reads the API server from the cluster-info kubeconfig', () => {

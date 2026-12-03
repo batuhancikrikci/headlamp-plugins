@@ -11,7 +11,7 @@ import { CodeBlock } from '../../common/CodeBlock';
 import { useText } from '../../common/i18n';
 import {
   CLUSTER_INFO_PATH,
-  isInClusterServer,
+  isExternalServer,
   serverFromClusterInfo,
   TOKEN_REQUEST_BODY,
   TOKEN_REQUEST_PATH,
@@ -30,8 +30,9 @@ function params(cluster: string) {
 
 /**
  * The hub's API server: the address in the hub's kube-public/cluster-info ConfigMap, which is the
- * one the hub publishes for clusters joining it. Without it, the address Headlamp connects to,
- * unless that one only works inside the hub.
+ * one the hub publishes for clusters joining it, or else the address Headlamp connects to. Only
+ * an "https://<DNS name>:<port>" address is used; managed clusters cannot reach the others (the
+ * in-cluster service IP, kubernetes.default, ...), so the command then keeps a placeholder.
  */
 function useHubServer(cluster: string): {
   loading: boolean;
@@ -57,8 +58,10 @@ function useHubServer(cluster: string): {
     };
   }, [cluster]);
   if (fromInfo === undefined) return { loading: true };
-  if (fromInfo) return { loading: false, server: fromInfo, source: 'cluster-info' };
-  if (!isInClusterServer(own)) return { loading: false, server: own, source: 'headlamp' };
+  if (fromInfo && isExternalServer(fromInfo)) {
+    return { loading: false, server: fromInfo, source: 'cluster-info' };
+  }
+  if (isExternalServer(own)) return { loading: false, server: own, source: 'headlamp' };
   return { loading: false };
 }
 
@@ -153,10 +156,10 @@ export function JoinCommand({ name }: { name: string }) {
           ? t('Hub API server: from the kube-public/cluster-info ConfigMap of the hub.')
           : hub.source === 'headlamp'
           ? t(
-              'Hub API server: the address Headlamp connects to (the kube-public/cluster-info ConfigMap of the hub has none or cannot be read).'
+              'Hub API server: the address Headlamp connects to (the kube-public/cluster-info ConfigMap of the hub has no usable address or cannot be read).'
             )
           : t(
-              'The hub API server address could not be found (cluster-info has none and Headlamp runs inside the hub); put it in the command.'
+              "No hub API server address of the form https://<DNS name>:<port> was found in cluster-info or in Headlamp's connection; put the address managed clusters reach the hub at in the command."
             )}
       </Typography>
     </Box>

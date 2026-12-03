@@ -69,12 +69,26 @@ describe('JoinCommand', () => {
     expect(container.textContent).toContain('--hub-apiserver https://hub.example:6443');
   });
 
-  it('keeps a placeholder without cluster-info when Headlamp runs inside the hub', async () => {
-    hub.clusterInfo = undefined;
-    hub.server = 'https://kubernetes.default.svc';
+  it('keeps a placeholder without an https://<DNS name>:<port> address', async () => {
+    for (const [clusterInfo, server] of [
+      [undefined, 'https://kubernetes.default.svc'],
+      ['https://10.0.0.10:6443', 'https://10.96.0.1:443'],
+      ['https://kubernetes.default.svc:443', undefined],
+    ]) {
+      hub.clusterInfo = clusterInfo;
+      hub.server = server;
+      const { container, unmount } = render(<JoinCommand name="edge-1" />);
+      await screen.findByText(/No hub API server address/);
+      expect(container.textContent).toContain('--hub-apiserver <hub API server URL>');
+      unmount();
+    }
+  });
+
+  it('skips an IP address in cluster-info for the address Headlamp connects to', async () => {
+    hub.clusterInfo = 'https://10.0.0.10:6443';
     const { container } = render(<JoinCommand name="edge-1" />);
-    await screen.findByText(/could not be found/);
-    expect(container.textContent).toContain('--hub-apiserver <hub API server URL>');
+    await screen.findByText(/the address Headlamp connects to/);
+    expect(container.textContent).toContain('--hub-apiserver https://hub.example:6443');
   });
 
   it('keeps the placeholder and explains when no token can be created', async () => {

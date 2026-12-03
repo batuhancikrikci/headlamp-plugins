@@ -24,15 +24,29 @@ export const TOKEN_REQUEST_BODY = {
   spec: { expirationSeconds: TOKEN_SECONDS },
 };
 
-/** An address only reachable from inside the hub (Headlamp running in the cluster). */
-export function isInClusterServer(server?: string): boolean {
-  if (!server) return true;
-  try {
-    const host = new URL(server).hostname;
-    return host === 'kubernetes' || host.startsWith('kubernetes.default');
-  } catch {
-    return true;
-  }
+/**
+ * An address managed clusters can reach the hub at: "https://<DNS name>:<port>", such as
+ * https://api.hub.example.com:6443. IP addresses (the in-cluster service IP), single-label names
+ * and in-cluster names (kubernetes.default, *.svc, *.cluster.local) are not, and neither are
+ * addresses without a port or with a path.
+ */
+export function isExternalServer(server?: string): boolean {
+  const match = /^https:\/\/([A-Za-z0-9.-]+):(\d{1,5})\/?$/.exec(server?.trim() || '');
+  if (!match) return false;
+  const host = match[1].toLowerCase().replace(/\.$/, '');
+  const labels = host.split('.');
+  const port = Number(match[2]);
+  return (
+    port > 0 &&
+    port < 65536 &&
+    labels.length >= 2 &&
+    labels.every(label => /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(label)) &&
+    // The last label of a DNS name is not all digits; that is an IPv4 address.
+    !/^\d+$/.test(labels[labels.length - 1]) &&
+    !host.startsWith('kubernetes.default') &&
+    !host.endsWith('.svc') &&
+    !host.endsWith('.cluster.local')
+  );
 }
 
 /** The API server address in the kubeconfig of the kube-public/cluster-info ConfigMap. */
