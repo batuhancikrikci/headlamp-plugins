@@ -4,6 +4,16 @@ All notable changes to the Cilium plugin are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the plugin uses
 [semantic versioning](https://semver.org/).
 
+## [0.2.2] — unreleased
+
+### Fixed
+
+- The policy visualization keeps the border of the selected endpoints and the colour bars of the
+  peers when a theme plugin that restyles outlined cards (such as Headlamp Plus) is installed.
+- The cards of the overview have 12px corners in every theme, instead of following the theme's corner radius.
+- The field cards of the CRD documentation show their border on hover again when a theme plugin
+  that restyles outlined cards (such as Headlamp Plus) is installed.
+
 ## [0.2.1] — 2026-11-11
 
 ### Fixed

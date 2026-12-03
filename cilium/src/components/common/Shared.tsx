@@ -7,7 +7,8 @@ import {
   NameValueTable,
   StatusLabel,
 } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
-import { Box, Chip, Paper, Tooltip, Typography } from '@mui/material';
+import { Box, ButtonBase, Chip, Tooltip, Typography } from '@mui/material';
+import { alpha, Theme } from '@mui/material/styles';
 import React from 'react';
 import { useText } from '../../common/i18n';
 import { Condition, Health, LabelSelector } from '../../resources/types';
@@ -241,7 +242,54 @@ export interface SummaryTile {
   onClick?: () => void;
 }
 
-/** Row of KPI tiles that fills the full width. */
+type TileTone = 'primary' | 'success' | 'warning' | 'error' | 'info';
+
+/** Soft badge colours for a tile's icon, like the stat cards of the overview. */
+function badgeSx(color: string | undefined) {
+  const tone = color?.split('.')[0] as TileTone | undefined;
+  return (theme: Theme) =>
+    tone && tone in theme.palette && tone !== ('text' as string)
+      ? { bgcolor: alpha(theme.palette[tone].main, 0.14), color: theme.palette[tone].main }
+      : { bgcolor: theme.palette.action.hover, color: theme.palette.text.secondary };
+}
+
+function TileContent({ tile }: { tile: SummaryTile }) {
+  return (
+    <>
+      <Box sx={{ minWidth: 0, flexGrow: 1 }}>
+        <Typography variant="body2" color="text.secondary" noWrap>
+          {tile.label}
+        </Typography>
+        <Typography variant="h4" component="div" sx={{ fontWeight: 700, lineHeight: 1.25 }}>
+          {tile.value}
+        </Typography>
+        {tile.caption && (
+          <Typography variant="caption" color="text.secondary" component="div" noWrap>
+            {tile.caption}
+          </Typography>
+        )}
+      </Box>
+      <Box
+        sx={[
+          {
+            width: 44,
+            height: 44,
+            borderRadius: 2,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
+          },
+          badgeSx(tile.color),
+        ]}
+      >
+        <Icon icon={tile.icon} width={24} height={24} aria-hidden />
+      </Box>
+    </>
+  );
+}
+
+/** Row of KPI tiles that fills the full width, in the look of the overview's stat cards. */
 export function SummaryTiles({ tiles }: { tiles: SummaryTile[] }) {
   return (
     <Box
@@ -253,44 +301,42 @@ export function SummaryTiles({ tiles }: { tiles: SummaryTile[] }) {
         mb: 2,
       }}
     >
-      {tiles.map(tile => (
-        <Paper
-          key={tile.id}
-          variant="outlined"
-          component={tile.onClick ? 'button' : 'div'}
-          onClick={tile.onClick}
-          sx={{
-            p: 2,
-            minHeight: 88,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 2,
-            textAlign: 'left',
-            cursor: tile.onClick ? 'pointer' : 'default',
-            bgcolor: 'background.paper',
-            color: 'inherit',
-            font: 'inherit',
-            '&:hover': tile.onClick ? { borderColor: 'primary.main' } : undefined,
-          }}
-        >
-          <Box sx={{ color: tile.color || 'text.secondary', display: 'flex' }}>
-            <Icon icon={tile.icon} width={32} />
-          </Box>
-          <Box sx={{ minWidth: 0 }}>
-            <Typography variant="h5" component="div" sx={{ lineHeight: 1.2, fontWeight: 600 }}>
-              {tile.value}
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              {tile.label}
-            </Typography>
-            {tile.caption && (
-              <Typography variant="caption" color="text.secondary" component="div">
-                {tile.caption}
-              </Typography>
-            )}
-          </Box>
-        </Paper>
-      ))}
+      {tiles.map(tile => {
+        // A Box, not a Paper: themes that restyle outlined Papers would hide the hover border.
+        const sx = {
+          p: 2,
+          borderRadius: '12px',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 1.5,
+          width: '100%',
+          boxSizing: 'border-box' as const,
+          textAlign: 'left' as const,
+          border: '1px solid',
+          borderColor: 'divider',
+          bgcolor: 'background.paper',
+        };
+        if (!tile.onClick) {
+          return (
+            <Box key={tile.id} sx={sx}>
+              <TileContent tile={tile} />
+            </Box>
+          );
+        }
+        return (
+          <ButtonBase
+            key={tile.id}
+            onClick={tile.onClick}
+            sx={{
+              ...sx,
+              transition: 'border-color 120ms',
+              '&:hover, &:focus-visible': { borderColor: 'primary.main' },
+            }}
+          >
+            <TileContent tile={tile} />
+          </ButtonBase>
+        );
+      })}
     </Box>
   );
 }

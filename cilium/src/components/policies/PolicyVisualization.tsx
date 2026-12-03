@@ -4,7 +4,7 @@
  * follows the Headlamp theme in light and dark mode.
  */
 import { Icon } from '@iconify/react';
-import { Box, Chip, Paper, Tooltip, Typography } from '@mui/material';
+import { Box, Chip, Tooltip, Typography } from '@mui/material';
 import React from 'react';
 import { useText } from '../../common/i18n';
 import { Direction, PolicyRule } from '../../resources/networkPolicy';
@@ -66,9 +66,18 @@ function FlowCard({ flow, namespace }: { flow: FlowView; namespace?: string }) {
   const allow = flow.action === 'allow';
   const accent = allow ? 'success.main' : 'error.main';
   return (
-    <Paper
-      variant="outlined"
-      sx={{ p: 1.25, mb: 1, borderLeft: '4px solid', borderLeftColor: accent }}
+    // Boxes, not Papers: themes that restyle outlined Papers would hide the coloured borders.
+    <Box
+      sx={{
+        p: 1.25,
+        mb: 1,
+        border: '1px solid',
+        borderColor: 'divider',
+        borderRadius: 1,
+        bgcolor: 'background.paper',
+        borderLeft: '4px solid',
+        borderLeftColor: accent,
+      }}
     >
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.75, color: accent }}>
         <Icon icon={allow ? 'mdi:check-circle-outline' : 'mdi:close-circle-outline'} width={16} />
@@ -127,7 +136,7 @@ function FlowCard({ flow, namespace }: { flow: FlowView; namespace?: string }) {
           ))}
         </Box>
       )}
-    </Paper>
+    </Box>
   );
 }
 
@@ -206,12 +215,12 @@ function RuleDiagram({ rule, namespace }: { rule: RuleView; namespace?: string }
           <Typography variant="overline" color="text.secondary" component="div">
             {rule.subject.type === 'nodes' ? t('Selected nodes') : t('Selected endpoints')}
           </Typography>
-          <Paper
-            variant="outlined"
+          <Box
             sx={{
               p: 1.5,
+              border: '2px solid',
               borderColor: 'primary.main',
-              borderWidth: 2,
+              borderRadius: 1,
               textAlign: 'center',
               bgcolor: 'action.hover',
             }}
@@ -225,7 +234,7 @@ function RuleDiagram({ rule, namespace }: { rule: RuleView; namespace?: string }
             <Typography variant="body2" sx={{ fontFamily: 'monospace', wordBreak: 'break-word' }}>
               {subjectText}
             </Typography>
-          </Paper>
+          </Box>
         </Box>
         <Arrow />
         <DirectionColumn direction="egress" rule={rule} namespace={namespace} />

@@ -117,7 +117,7 @@ export function Panel({
   return (
     <Paper
       variant="outlined"
-      sx={{ p: 2.5, borderRadius: 2, display: 'flex', flexDirection: 'column', minWidth: 0 }}
+      sx={{ p: 2.5, borderRadius: '12px', display: 'flex', flexDirection: 'column', minWidth: 0 }}
     >
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
         <Box sx={{ color: 'text.secondary', display: 'flex' }}>
@@ -195,7 +195,7 @@ export function Header({ install, issues }: { install?: InstallStatus; issues: I
       variant="outlined"
       sx={{
         p: 2.5,
-        borderRadius: 2,
+        borderRadius: '12px',
         display: 'flex',
         alignItems: 'center',
         gap: 2,
@@ -244,7 +244,7 @@ export function ComponentCard({ component }: { component: ComponentStatus }) {
   const health = componentHealth(component);
   const tone = HEALTH_TONE[health];
   return (
-    <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
+    <Paper variant="outlined" sx={{ p: 2, borderRadius: '12px' }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1.5 }}>
         <IconBadge icon={component.info.icon} tone={tone} size={40} />
         <Box sx={{ minWidth: 0 }}>
@@ -340,7 +340,7 @@ export function StatCard({ stat }: { stat: Stat }) {
   );
   const sx = {
     p: 2,
-    borderRadius: 2,
+    borderRadius: '12px',
     display: 'flex',
     alignItems: 'center',
     gap: 1.5,
@@ -590,7 +590,7 @@ export function ActionCard({
       onClick={onClick}
       sx={{
         p: 1.5,
-        borderRadius: 2,
+        borderRadius: '12px',
         border: '1px solid',
         borderColor: 'divider',
         display: 'flex',
@@ -785,7 +785,7 @@ function InventoryGroup({
     info => !info.deprecated || isAvailable(availability, info.plural)
   );
   return (
-    <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2, flexGrow: grow ? 1 : 0 }}>
+    <Paper variant="outlined" sx={{ p: 1.5, borderRadius: '12px', flexGrow: grow ? 1 : 0 }}>
       <ButtonBase
         onClick={() => history.push(groupURL(group.id))}
         sx={{
