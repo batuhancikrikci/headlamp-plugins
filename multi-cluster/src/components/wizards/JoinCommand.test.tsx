@@ -55,40 +55,27 @@ describe('JoinCommand', () => {
     expect(hub.requests.some(r => r.path.includes('/secrets'))).toBe(false);
   });
 
-  it('prefers cluster-info also when Headlamp connects through an in-cluster address', async () => {
-    hub.server = 'https://10.96.0.1:443';
-    const { container } = render(<JoinCommand name="edge-1" />);
-    await screen.findByText(/valid until/);
-    expect(container.textContent).toContain('--hub-apiserver https://api.hub.example:6443');
-  });
-
-  it('falls back to the address Headlamp connects to without cluster-info', async () => {
-    hub.clusterInfo = undefined;
-    const { container } = render(<JoinCommand name="edge-1" />);
-    await screen.findByText(/the address Headlamp connects to/);
-    expect(container.textContent).toContain('--hub-apiserver https://hub.example:6443');
-  });
-
-  it('keeps a placeholder without an https://<DNS name>:<port> address', async () => {
+  it('takes the cluster-info address as it is, whatever Headlamp connects to', async () => {
     for (const [clusterInfo, server] of [
-      [undefined, 'https://kubernetes.default.svc'],
-      ['https://10.0.0.10:6443', 'https://10.96.0.1:443'],
-      ['https://kubernetes.default.svc:443', undefined],
+      ['https://api.hub.example.com:6443', 'https://10.96.0.1:443'],
+      ['https://10.0.0.10:6443', 'https://hub.example:6443'],
+      ['https://hub.internal', 'https://kubernetes.default.svc'],
     ]) {
       hub.clusterInfo = clusterInfo;
       hub.server = server;
       const { container, unmount } = render(<JoinCommand name="edge-1" />);
-      await screen.findByText(/No hub API server address/);
-      expect(container.textContent).toContain('--hub-apiserver <hub API server URL>');
+      await screen.findByText(/valid until/);
+      expect(container.textContent).toContain(`--hub-apiserver ${clusterInfo}`);
       unmount();
     }
   });
 
-  it('skips an IP address in cluster-info for the address Headlamp connects to', async () => {
-    hub.clusterInfo = 'https://10.0.0.10:6443';
+  it('keeps a placeholder without an address in cluster-info', async () => {
+    hub.clusterInfo = undefined;
     const { container } = render(<JoinCommand name="edge-1" />);
-    await screen.findByText(/the address Headlamp connects to/);
-    expect(container.textContent).toContain('--hub-apiserver https://hub.example:6443');
+    await screen.findByText(/has no API server address/);
+    expect(container.textContent).toContain('--hub-apiserver <hub API server URL>');
+    expect(container.textContent).not.toContain('https://hub.example:6443');
   });
 
   it('keeps the placeholder and explains when no token can be created', async () => {

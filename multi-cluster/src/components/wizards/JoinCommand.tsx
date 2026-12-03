@@ -3,7 +3,7 @@
  * one-hour token of the bootstrap ServiceAccount (TokenRequest, as "clusteradm get token" does)
  * and the hub's API server address from its cluster-info ConfigMap. The token only lives in this component; nothing stores it.
  */
-import { ApiProxy, K8s } from '@kinvolk/headlamp-plugin/lib';
+import { ApiProxy } from '@kinvolk/headlamp-plugin/lib';
 import { getCluster } from '@kinvolk/headlamp-plugin/lib/Utils';
 import { Alert, Box, CircularProgress, Link, Typography } from '@mui/material';
 import React from 'react';
@@ -11,7 +11,6 @@ import { CodeBlock } from '../../common/CodeBlock';
 import { useText } from '../../common/i18n';
 import {
   CLUSTER_INFO_PATH,
-  isExternalServer,
   serverFromClusterInfo,
   TOKEN_REQUEST_BODY,
   TOKEN_REQUEST_PATH,
@@ -29,40 +28,28 @@ function params(cluster: string) {
 }
 
 /**
- * The hub's API server: the address in the hub's kube-public/cluster-info ConfigMap, which is the
- * one the hub publishes for clusters joining it, or else the address Headlamp connects to. Only
- * an "https://<DNS name>:<port>" address is used; managed clusters cannot reach the others (the
- * in-cluster service IP, kubernetes.default, ...), so the command then keeps a placeholder.
+ * The hub's API server: the server of the kubeconfig in the hub's kube-public/cluster-info
+ * ConfigMap, exactly as it is written there. Nothing else is used; without it the command keeps a
+ * placeholder.
  */
-function useHubServer(cluster: string): {
-  loading: boolean;
-  server?: string;
-  source?: 'headlamp' | 'cluster-info';
-} {
-  const conf = K8s.useClustersConf() as Record<string, { server?: string }> | null;
-  const own = conf?.[cluster]?.server;
-  // undefined while loading, null when the ConfigMap has no address or cannot be read.
-  const [fromInfo, setFromInfo] = React.useState<string | null | undefined>();
+function useHubServer(cluster: string): { loading: boolean; server?: string } {
+  // undefined while loading, null when the ConfigMap has no server or cannot be read.
+  const [server, setServer] = React.useState<string | null | undefined>();
   React.useEffect(() => {
     let cancelled = false;
-    setFromInfo(undefined);
+    setServer(undefined);
     ApiProxy.request(CLUSTER_INFO_PATH, params(cluster))
       .then((cm: { data?: Record<string, string> }) => {
-        if (!cancelled) setFromInfo(serverFromClusterInfo(cm) || null);
+        if (!cancelled) setServer(serverFromClusterInfo(cm) || null);
       })
       .catch(() => {
-        if (!cancelled) setFromInfo(null);
+        if (!cancelled) setServer(null);
       });
     return () => {
       cancelled = true;
     };
   }, [cluster]);
-  if (fromInfo === undefined) return { loading: true };
-  if (fromInfo && isExternalServer(fromInfo)) {
-    return { loading: false, server: fromInfo, source: 'cluster-info' };
-  }
-  if (isExternalServer(own)) return { loading: false, server: own, source: 'headlamp' };
-  return { loading: false };
+  return { loading: server === undefined, server: server || undefined };
 }
 
 function useJoinToken(cluster: string): [TokenState, () => void] {
@@ -152,14 +139,10 @@ export function JoinCommand({ name }: { name: string }) {
       <Typography variant="caption" color="text.secondary">
         {hub.loading
           ? null
-          : hub.source === 'cluster-info'
+          : hub.server
           ? t('Hub API server: from the kube-public/cluster-info ConfigMap of the hub.')
-          : hub.source === 'headlamp'
-          ? t(
-              'Hub API server: the address Headlamp connects to (the kube-public/cluster-info ConfigMap of the hub has no usable address or cannot be read).'
-            )
           : t(
-              "No hub API server address of the form https://<DNS name>:<port> was found in cluster-info or in Headlamp's connection; put the address managed clusters reach the hub at in the command."
+              'The kube-public/cluster-info ConfigMap of the hub has no API server address or cannot be read; put the address managed clusters reach the hub at in the command.'
             )}
       </Typography>
     </Box>
