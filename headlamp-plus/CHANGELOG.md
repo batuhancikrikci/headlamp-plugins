@@ -4,6 +4,15 @@ All notable changes to the Headlamp Plus plugin are documented here. The format 
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the plugin uses
 [semantic versioning](https://semver.org/).
 
+## [0.3.1] — unreleased
+
+### Fixed
+
+- The cards of the overview and the dashboards have 12px corners like the panels: with the
+  plugin's 8px theme radius, stat and action cards had 16px corners next to 12px panels.
+- The field cards of the CRD documentation show their border on hover again; the plugin's
+  hairline card borders hid it.
+
 ## [0.3.0] — 2026-12-02
 
 ### Added

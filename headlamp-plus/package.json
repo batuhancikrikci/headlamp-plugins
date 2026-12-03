@@ -1,6 +1,6 @@
 {
   "name": "headlamp-plus",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Headlamp Plus: Headlamp's original light and dark themes as the only choices, an English-only UI, cluster, workloads and namespace dashboards with usage trends, readiness, revision and node views, events, images, quotas, recent changes, storage, network, security, jobs, upgrade readiness and resource efficiency pages, and same-tab OIDC sign-in",
   "keywords": [
     "headlamp",
