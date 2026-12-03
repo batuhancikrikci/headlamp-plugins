@@ -29,7 +29,11 @@ export function ChoiceCard({
       {...aria}
       sx={[
         {
-          display: 'block',
+          // A column from the top: a button would centre its content vertically.
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'stretch',
+          justifyContent: 'flex-start',
           width: '100%',
           height: '100%',
           boxSizing: 'border-box',

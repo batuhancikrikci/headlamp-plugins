@@ -460,7 +460,7 @@ function ReceiverEditor({
             key={rt.key}
             onClick={() => addIntegration(rt)}
             aria-label={t('Add {{type}}', { type: rt.label })}
-            sx={{ px: 2, py: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}
+            sx={{ px: 2, py: 1.5, flexDirection: 'row', alignItems: 'center', gap: 1 }}
           >
             <Icon icon={rt.icon} width={22} />
             <Typography variant="body2">{rt.label}</Typography>

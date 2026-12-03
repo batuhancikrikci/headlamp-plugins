@@ -286,7 +286,7 @@ function WizardContent({ edit }: { edit?: AIServiceBackend }) {
                     selected={p.id === form.presetId}
                     aria-pressed={p.id === form.presetId}
                     onClick={() => selectPreset(p)}
-                    sx={{ px: 2, py: 1.5, display: 'flex', alignItems: 'center', gap: 1.5 }}
+                    sx={{ px: 2, py: 1.5, flexDirection: 'row', alignItems: 'center', gap: 1.5 }}
                   >
                     <ProviderLogos presetId={p.id} />
                     <Box sx={{ minWidth: 0 }}>
