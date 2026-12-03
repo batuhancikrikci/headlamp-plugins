@@ -100,7 +100,7 @@ function Panel({
   return (
     <Paper
       variant="outlined"
-      sx={{ p: 2.5, borderRadius: 2, display: 'flex', flexDirection: 'column', minWidth: 0 }}
+      sx={{ p: 2.5, borderRadius: '12px', display: 'flex', flexDirection: 'column', minWidth: 0 }}
     >
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
         <Box sx={{ color: 'text.secondary', display: 'flex' }}>
@@ -207,7 +207,7 @@ function Header({
       variant="outlined"
       sx={{
         p: 2.5,
-        borderRadius: 2,
+        borderRadius: '12px',
         display: 'flex',
         alignItems: 'center',
         gap: 2,
@@ -276,7 +276,7 @@ function StatCard({ summary }: { summary: KindSummary }) {
       aria-label={`Open ${label}`}
       sx={{
         p: 2,
-        borderRadius: 2,
+        borderRadius: '12px',
         display: 'flex',
         alignItems: 'center',
         gap: 1.5,
@@ -470,7 +470,7 @@ function ActionCard({
         onClick={() => history.push(Router.createRouteURL(createRoute(sidebar)))}
         sx={{
           p: 1.5,
-          borderRadius: 2,
+          borderRadius: '12px',
           border: '1px solid',
           borderColor: 'divider',
           display: 'flex',

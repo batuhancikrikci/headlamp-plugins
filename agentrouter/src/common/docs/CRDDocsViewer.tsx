@@ -342,16 +342,20 @@ function FieldCard({
     }
   };
   return (
-    <Paper
-      variant="outlined"
+    // A Box, not a Paper: themes that restyle outlined Papers would hide the hover border.
+    <Box
       role="button"
       tabIndex={0}
       onClick={onOpen}
       onKeyDown={onKeyDown}
       sx={{
         p: 2,
+        border: '1px solid',
+        borderColor: 'divider',
+        borderRadius: '12px',
+        bgcolor: 'background.paper',
         cursor: 'pointer',
-        transition: 'background-color 200ms, border-color 200ms',
+        transition: 'border-color 120ms, background-color 120ms',
         '&:hover, &:focus-visible': { borderColor: 'primary.main', bgcolor: 'action.hover' },
       }}
     >
@@ -391,7 +395,7 @@ function FieldCard({
           {node.description}
         </Typography>
       )}
-    </Paper>
+    </Box>
   );
 }
 

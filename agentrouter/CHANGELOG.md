@@ -4,6 +4,17 @@ All notable changes to the Agent Router plugin are documented here. The format f
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the plugin uses
 [semantic versioning](https://semver.org/).
 
+## [0.3.1] — unreleased
+
+### Fixed
+
+- The provider cards of the AIServiceBackend wizard no longer show a grey overlay on hover: like
+  the other cards, they show a highlighted border and background, and the selected provider keeps
+  its border when a theme plugin that restyles outlined cards (such as Headlamp Plus) is installed.
+- The cards of the dashboard have 12px corners in every theme, instead of following the theme's corner radius.
+- The field cards of the CRD documentation show their border on hover again when a theme plugin
+  that restyles outlined cards (such as Headlamp Plus) is installed.
+
 ## [0.3.0] — 2026-11-10
 
 ### Added

@@ -4,9 +4,6 @@ import { KubeObjectInterface } from '@kinvolk/headlamp-plugin/lib/K8s/cluster';
 import {
   Alert,
   Box,
-  Card,
-  CardActionArea,
-  CardContent,
   FormControlLabel,
   MenuItem,
   Radio,
@@ -31,6 +28,7 @@ import {
   initialCredentialState,
   POLICY_TYPE_LABELS,
 } from '../backendSecurityPolicy/credentials';
+import { ChoiceCard } from '../common/ChoiceCard';
 import { editableJson, EditObjectLoader } from '../common/EditWithFormAction';
 import { FieldGrid, FullRow, NamespaceInput, SuggestInput, TextInput } from '../common/FormFields';
 import { ProviderLogos } from '../common/ProviderLogos';
@@ -283,32 +281,21 @@ function WizardContent({ edit }: { edit?: AIServiceBackend }) {
                 }}
               >
                 {PROVIDER_PRESETS.map(p => (
-                  <Card
+                  <ChoiceCard
                     key={p.id}
-                    variant="outlined"
-                    sx={{
-                      borderColor: p.id === form.presetId ? 'primary.main' : undefined,
-                      borderWidth: p.id === form.presetId ? 2 : 1,
-                    }}
+                    selected={p.id === form.presetId}
+                    aria-pressed={p.id === form.presetId}
+                    onClick={() => selectPreset(p)}
+                    sx={{ px: 2, py: 1.5, display: 'flex', alignItems: 'center', gap: 1.5 }}
                   >
-                    <CardActionArea
-                      onClick={() => selectPreset(p)}
-                      aria-pressed={p.id === form.presetId}
-                      sx={{ height: '100%' }}
-                    >
-                      <CardContent
-                        sx={{ py: 1.5, display: 'flex', alignItems: 'center', gap: 1.5 }}
-                      >
-                        <ProviderLogos presetId={p.id} />
-                        <Box sx={{ minWidth: 0 }}>
-                          <Typography variant="subtitle2">{p.label}</Typography>
-                          <Typography variant="caption" color="text.secondary">
-                            {p.description}
-                          </Typography>
-                        </Box>
-                      </CardContent>
-                    </CardActionArea>
-                  </Card>
+                    <ProviderLogos presetId={p.id} />
+                    <Box sx={{ minWidth: 0 }}>
+                      <Typography variant="subtitle2">{p.label}</Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        {p.description}
+                      </Typography>
+                    </Box>
+                  </ChoiceCard>
                 ))}
               </Box>
               <FieldGrid>
