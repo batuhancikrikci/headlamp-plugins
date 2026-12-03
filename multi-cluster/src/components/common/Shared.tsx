@@ -249,7 +249,7 @@ export function Panel({
   return (
     <Paper
       variant="outlined"
-      sx={{ p: 2.5, borderRadius: 2, display: 'flex', flexDirection: 'column', minWidth: 0 }}
+      sx={{ p: 2.5, borderRadius: '12px', display: 'flex', flexDirection: 'column', minWidth: 0 }}
     >
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
         <Box sx={{ color: 'text.secondary', display: 'flex' }}>
@@ -391,7 +391,7 @@ export function StatCard({ stat }: { stat: Stat }) {
   );
   const sx = {
     p: 2,
-    borderRadius: 2,
+    borderRadius: '12px',
     display: 'flex',
     alignItems: 'center',
     gap: 1.5,

@@ -254,7 +254,7 @@ function StackCard({ stack, availability }: { stack: StackReadiness; availabilit
       variant="outlined"
       sx={{
         p: 2,
-        borderRadius: 2,
+        borderRadius: '12px',
         display: 'flex',
         flexDirection: 'column',
         gap: 1.25,

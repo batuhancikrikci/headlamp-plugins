@@ -108,7 +108,7 @@ function HubHeader({
       variant="outlined"
       sx={{
         p: 2.5,
-        borderRadius: 2,
+        borderRadius: '12px',
         display: 'flex',
         alignItems: 'center',
         gap: 2,
@@ -474,7 +474,7 @@ function GuidedActions({ availability }: { availability: Availability }) {
           onClick={() => setOpen(flow.id)}
           sx={{
             p: 1.5,
-            borderRadius: 2,
+            borderRadius: '12px',
             border: '1px solid',
             borderColor: 'divider',
             display: 'flex',
@@ -482,7 +482,8 @@ function GuidedActions({ availability }: { availability: Availability }) {
             alignItems: 'center',
             justifyContent: 'flex-start',
             textAlign: 'left',
-            '&:hover, &:focus-visible': { borderColor: 'primary.main' },
+            transition: 'border-color 120ms, background-color 120ms',
+            '&:hover, &:focus-visible': { borderColor: 'primary.main', bgcolor: 'action.hover' },
           }}
         >
           <IconBadge icon={flow.icon} tone="primary" size={40} />
@@ -618,7 +619,7 @@ function InventoryGroup({
   return (
     <Paper
       variant="outlined"
-      sx={{ p: 1.5, borderRadius: 2, height: '100%', boxSizing: 'border-box' }}
+      sx={{ p: 1.5, borderRadius: '12px', height: '100%', boxSizing: 'border-box' }}
     >
       <ButtonBase
         onClick={() => history.push(sectionURL(section.id))}
@@ -635,6 +636,11 @@ function InventoryGroup({
           borderColor: 'divider',
           justifyContent: 'flex-start',
           textAlign: 'left',
+          // Rounded on top only, so the hover background ends straight on the bottom line.
+          borderRadius: 1,
+          borderBottomLeftRadius: 0,
+          borderBottomRightRadius: 0,
+          '&:hover, &:focus-visible': { bgcolor: 'action.hover' },
         }}
       >
         <Box sx={{ color: 'primary.main', display: 'flex' }}>

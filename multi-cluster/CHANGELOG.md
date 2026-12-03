@@ -4,6 +4,16 @@ All notable changes to the Multicluster Hub plugin are documented here. The form
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the plugin uses
 [semantic versioning](https://semver.org/).
 
+## [0.2.3] — unreleased
+
+### Fixed
+
+- The guided action cards of the overview also highlight their background on hover, and the
+  titles of the inventory cards, which open the section, highlight on hover and keyboard focus.
+- The cards of the overview have 12px corners in every theme, instead of following the theme's corner radius.
+- The field cards of the CRD documentation show their border on hover again when a theme plugin
+  that restyles outlined cards (such as Headlamp Plus) is installed.
+
 ## [0.2.2] — 2026-12-02
 
 ### Fixed
