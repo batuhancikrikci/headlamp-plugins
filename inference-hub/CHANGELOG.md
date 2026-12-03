@@ -16,6 +16,14 @@ All notable changes to the Inference Hub plugin are documented here. The format 
 
 ### Fixed
 
+- Extra arguments are written the way vLLM reads them. Changing the list no longer removes the
+  quotes around a value such as `--speculative-config '{"method":"mtp"}'`: the KServe presets
+  pass VLLM_ADDITIONAL_ARGS through a shell, which split such a value or dropped its inner quotes.
+  Arguments you don't change keep their text, so opening a chip and saving it unchanged changes
+  nothing. New and edited arguments are written as `--flag value`, with shell quotes where needed,
+  and InferenceService arguments with spaces or JSON come back unchanged after an edit. The chips
+  show the values vLLM gets, and a chip warns when the stored text has an unclosed quote or
+  unquoted braces; editing it and pressing Enter quotes it.
 - The summary tiles at the top of the Command Center and the other pages look like the stat
   cards of the other plugins (name, value, icon on the right), and clickable tiles show a
   highlighted border on hover and keyboard focus, as the other plugins' cards do.

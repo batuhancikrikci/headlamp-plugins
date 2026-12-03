@@ -315,6 +315,23 @@ describe('applyFormToEndpoint', () => {
       (liveIsvc().spec as any).predictor.model.args
     );
   });
+
+  it('gives back InferenceService arguments with spaces and JSON exactly', () => {
+    const live = liveIsvc();
+    const spec = '--speculative-config={"method":"mtp","num_speculative_tokens":3}';
+    const kwargs = '--chat-template-kwargs={"enable_thinking": false}';
+    (live.spec as any).predictor.model.args = ['--model_name=gemma4', spec, kwargs, "--x=it's"];
+    const { form } = formFromEndpoint(live, 'InferenceService');
+    expect(form.extraArgs).toBe(
+      `--speculative-config='{"method":"mtp","num_speculative_tokens":3}' ` +
+        `--chat-template-kwargs='{"enable_thinking": false}' --x='it'\\''s'`
+    );
+    // Removing one argument keeps the others as they were.
+    const model = (
+      edited(live, { extraArgs: form.extraArgs.replace(` --x='it'\\''s'`, '') }).spec as any
+    ).predictor.model;
+    expect(model.args).toEqual(['--model_name=gemma4', spec, kwargs]);
+  });
 });
 
 describe('modelChangeError', () => {

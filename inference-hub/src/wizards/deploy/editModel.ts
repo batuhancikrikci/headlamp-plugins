@@ -9,6 +9,7 @@
  */
 import { ContainerSpec, EndpointKind, STOP_ANNOTATION } from '../../resources/endpoint';
 import { KubeJson } from '../../resources/types';
+import { shellJoin, shellWords } from '../../utils/args';
 import {
   defaultForm,
   DeployForm,
@@ -16,7 +17,6 @@ import {
   prefillSpec,
   routerFor,
   RoutingMode,
-  splitArgs,
 } from './deployModel';
 
 type Json = Record<string, any>;
@@ -178,10 +178,11 @@ function parseIsvcArgs(args: string[] = []): { servedModelName: string; extraArg
     } else if (arg === '--model_name' && i + 1 < args.length) {
       servedModelName = args[++i];
     } else {
-      rest.push(/\s/.test(arg) ? `"${arg}"` : arg);
+      rest.push(arg);
     }
   }
-  return { servedModelName, extraArgs: rest.join(' ') };
+  // Quoted where needed, so the form gives back exactly these arguments.
+  return { servedModelName, extraArgs: shellJoin(rest) };
 }
 
 function isvcSource(obj: KubeJson, catalog: CatalogRef[]): EditSource {
@@ -415,7 +416,7 @@ function applyIsvc(spec: Json, original: DeployForm, form: DeployForm) {
   if (changed(original, form, 'runtime')) setOrDelete(model, 'runtime', form.runtime);
   if (changed(original, form, 'image')) setOrDelete(model, 'image', form.image);
   if (changed(original, form, 'extraArgs')) {
-    const args = splitArgs(form.extraArgs).filter(a => !a.startsWith('--model_name'));
+    const args = shellWords(form.extraArgs).filter(a => !a.startsWith('--model_name'));
     setOrDelete(model, 'args', [
       ...(original.servedModelName ? [`--model_name=${original.servedModelName}`] : []),
       ...args,

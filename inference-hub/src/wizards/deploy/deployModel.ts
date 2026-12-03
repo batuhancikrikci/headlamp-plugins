@@ -3,7 +3,7 @@
  * Everything here is pure so it can be unit tested.
  */
 import { KubeJson } from '../../resources/types';
-import { splitArgs } from '../../utils/args';
+import { shellWords } from '../../utils/args';
 import { uriScheme } from '../../utils/modelInfo';
 import { parseQuantity } from '../../utils/quantity';
 
@@ -232,8 +232,6 @@ export function resources(form: DeployForm) {
   };
 }
 
-export { splitArgs };
-
 export function llmContainer(form: DeployForm) {
   return {
     name: 'main',
@@ -311,7 +309,7 @@ export function buildLLMInferenceService(form: DeployForm, apiVersion: string): 
 }
 
 export function buildInferenceService(form: DeployForm, apiVersion: string): KubeJson {
-  const args = splitArgs(form.extraArgs);
+  const args = shellWords(form.extraArgs);
   const hasModelName = args.some(a => a.startsWith('--model_name'));
   return {
     apiVersion,
