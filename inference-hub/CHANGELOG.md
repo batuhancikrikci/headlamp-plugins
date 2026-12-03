@@ -4,6 +4,21 @@ All notable changes to the Inference Hub plugin are documented here. The format 
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the plugin uses
 [semantic versioning](https://semver.org/).
 
+## [0.7.1] — unreleased
+
+### Changed
+
+- Extra vLLM and runtime arguments are chips inside the field instead of a list of rows below it,
+  so the field takes far less room. Click a chip to edit it in the field (Enter puts it back in
+  its place, Escape cancels) or remove it with its close icon. A chip with a warning is outlined
+  in the warning colour and shows the warning in its tooltip. The stored string is in the tooltip
+  of the info icon in the field.
+
+### Fixed
+
+- Clickable summary tiles (Command Center and the other pages) show a highlighted border and
+  background on hover and keyboard focus, like the cards of the other plugins.
+
 ## [0.7.0] — 2026-12-02
 
 ### Changed
