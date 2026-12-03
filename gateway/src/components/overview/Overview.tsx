@@ -124,7 +124,7 @@ function Panel({
   return (
     <Paper
       variant="outlined"
-      sx={{ p: 2.5, borderRadius: 2, display: 'flex', flexDirection: 'column', minWidth: 0 }}
+      sx={{ p: 2.5, borderRadius: '12px', display: 'flex', flexDirection: 'column', minWidth: 0 }}
     >
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
         <Box sx={{ color: 'text.secondary', display: 'flex' }}>
@@ -218,7 +218,7 @@ function Header({
       variant="outlined"
       sx={{
         p: 2.5,
-        borderRadius: 2,
+        borderRadius: '12px',
         display: 'flex',
         alignItems: 'center',
         gap: 2,
@@ -298,7 +298,7 @@ function ClassCard({ cls, gateways }: { cls: KubeJson; gateways: KubeJson[] }) {
       }
       sx={{
         p: 2,
-        borderRadius: 2,
+        borderRadius: '12px',
         border: '1px solid',
         borderColor: 'divider',
         bgcolor: 'background.paper',
@@ -376,7 +376,7 @@ function StatCard({ stat }: { stat: Stat }) {
   );
   const sx = {
     p: 2,
-    borderRadius: 2,
+    borderRadius: '12px',
     display: 'flex',
     alignItems: 'center',
     gap: 1.5,
@@ -702,7 +702,7 @@ function ActionCard({
           disabled={!!disabledReason}
           sx={{
             p: 1.5,
-            borderRadius: 2,
+            borderRadius: '12px',
             border: '1px solid',
             borderColor: 'divider',
             display: 'flex',
@@ -906,7 +906,7 @@ function InventoryGroup({
   return (
     <Paper
       variant="outlined"
-      sx={{ p: 1.5, borderRadius: 2, height: '100%', boxSizing: 'border-box' }}
+      sx={{ p: 1.5, borderRadius: '12px', height: '100%', boxSizing: 'border-box' }}
     >
       <Box
         sx={{

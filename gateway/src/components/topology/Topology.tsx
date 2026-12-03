@@ -150,9 +150,13 @@ function NodeCard({
   }`;
 
   const card = (
-    <Paper
-      variant="outlined"
+    // A Box, not a Paper: themes that restyle outlined Papers would hide the level and focus
+    // colours.
+    <Box
       sx={{
+        border: '1px solid',
+        borderRadius: 1,
+        bgcolor: 'background.paper',
         width: NODE_WIDTH,
         height: NODE_HEIGHT,
         boxSizing: 'border-box',
@@ -162,7 +166,7 @@ function NodeCard({
         pl: 1.25,
         pr: 1,
         borderLeft: `4px solid ${colors[node.level]}`,
-        borderColor: active ? 'primary.main' : undefined,
+        borderColor: active ? 'primary.main' : 'divider',
         borderLeftColor: colors[node.level],
         opacity: dimmed ? 0.3 : 1,
         transition: 'opacity 120ms, border-color 120ms',
@@ -192,7 +196,7 @@ function NodeCard({
           />
         </Box>
       )}
-    </Paper>
+    </Box>
   );
 
   const interactive = {

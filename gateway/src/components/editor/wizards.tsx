@@ -9,7 +9,6 @@ import {
   Box,
   Chip,
   FormControlLabel,
-  Paper,
   Radio,
   RadioGroup,
   Stack,
@@ -112,10 +111,24 @@ function GatewayClassCards() {
             const description = asString(asRecord(cls.spec).description);
             const active = name === selected;
             return (
-              <Paper
+              // A Box, not a Paper: themes that restyle outlined Papers would hide the borders.
+              <Box
                 key={name}
-                variant="outlined"
-                sx={{ px: 2, py: 1, borderColor: active ? 'primary.main' : undefined }}
+                sx={{
+                  px: 2,
+                  py: 1,
+                  border: '1px solid',
+                  borderRadius: '12px',
+                  borderColor: active ? 'primary.main' : 'divider',
+                  boxShadow: theme =>
+                    active ? `inset 0 0 0 1px ${theme.palette.primary.main}` : 'none',
+                  bgcolor: 'background.paper',
+                  transition: 'border-color 120ms, background-color 120ms',
+                  '&:hover, &:focus-within': {
+                    borderColor: 'primary.main',
+                    bgcolor: 'action.hover',
+                  },
+                }}
               >
                 <FormControlLabel
                   value={name}
@@ -141,7 +154,7 @@ function GatewayClassCards() {
                     </Box>
                   }
                 />
-              </Paper>
+              </Box>
             );
           })}
         </Stack>
