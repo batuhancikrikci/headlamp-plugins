@@ -3,9 +3,6 @@ import {
   Alert,
   Box,
   Button,
-  Card,
-  CardActionArea,
-  CardContent,
   FormControlLabel,
   IconButton,
   MenuItem,
@@ -26,6 +23,7 @@ import {
   SecretKeySelector,
 } from '../../types';
 import { isValidPromDuration } from '../../utils/duration';
+import { ChoiceCard } from '../common/ChoiceCard';
 import { TagList } from '../common/Selectors';
 import { MetadataSection, SecretKeyField, SelectionCheck, validateMetadata } from './common';
 import { DurationField, FieldRow, FormSection, PROM_LABEL_RE, StringListField } from './fields';
@@ -458,17 +456,15 @@ function ReceiverEditor({
         }}
       >
         {RECEIVER_TYPES.map(rt => (
-          <Card key={rt.key} variant="outlined">
-            <CardActionArea
-              onClick={() => addIntegration(rt)}
-              aria-label={t('Add {{type}}', { type: rt.label })}
-            >
-              <CardContent sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 1.5 }}>
-                <Icon icon={rt.icon} width={22} />
-                <Typography variant="body2">{rt.label}</Typography>
-              </CardContent>
-            </CardActionArea>
-          </Card>
+          <ChoiceCard
+            key={rt.key}
+            onClick={() => addIntegration(rt)}
+            aria-label={t('Add {{type}}', { type: rt.label })}
+            sx={{ px: 2, py: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}
+          >
+            <Icon icon={rt.icon} width={22} />
+            <Typography variant="body2">{rt.label}</Typography>
+          </ChoiceCard>
         ))}
       </Box>
       {receiverTypesOf(receiver).length === 0 && (

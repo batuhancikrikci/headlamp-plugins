@@ -4,6 +4,18 @@ All notable changes to the Monitoring plugin are documented here. The format fol
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the plugin uses
 [semantic versioning](https://semver.org/).
 
+## [0.5.1] — unreleased
+
+### Fixed
+
+- The resource cards of the overview look like the stat cards of the other plugins (name, count
+  and state, icon on the right) and show a highlighted border on hover instead of a grey overlay.
+  The integration cards of the AlertmanagerConfig form show a highlighted border and background
+  on hover instead of a grey overlay.
+- The cards of the overview have 12px corners in every theme, instead of following the theme's corner radius.
+- The field cards of the CRD documentation show their border on hover again when a theme plugin
+  that restyles outlined cards (such as Headlamp Plus) is installed.
+
 ## [0.5.0] — 2026-12-02
 
 ### Changed

@@ -3,9 +3,7 @@ import { CommonComponents, K8s, Router } from '@kinvolk/headlamp-plugin/lib';
 import {
   Alert,
   Box,
-  Card,
-  CardActionArea,
-  CardContent,
+  ButtonBase,
   Chip,
   CircularProgress,
   Grid,
@@ -277,49 +275,69 @@ function ResourceCard({ summary }: { summary: KindSummary }) {
   const c = counts(summary);
   const okLabel = summary.role === 'workload' ? t('available') : t('selected');
 
+  // Same look and hover as the stat cards of the other plugins; a ButtonBase with its own border
+  // rather than a Card, because themes that restyle outlined Papers would hide the hover border.
   return (
-    <Card variant="outlined" sx={{ height: '100%' }}>
-      <CardActionArea
-        sx={{ height: '100%' }}
-        onClick={() => history.push(Router.createRouteURL(listRouteName(summary.plural)))}
-        aria-label={t('Open {{kind}}', { kind: summary.label })}
-      >
-        <CardContent sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-          <Box
-            sx={{
-              width: 48,
-              height: 48,
-              borderRadius: 2,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              bgcolor: 'action.hover',
-              color: 'primary.main',
-              flexShrink: 0,
-            }}
+    <ButtonBase
+      onClick={() => history.push(Router.createRouteURL(listRouteName(summary.plural)))}
+      aria-label={t('Open {{kind}}', { kind: summary.label })}
+      sx={{
+        p: 2,
+        height: '100%',
+        width: '100%',
+        boxSizing: 'border-box',
+        borderRadius: '12px',
+        display: 'flex',
+        alignItems: 'center',
+        gap: 1.5,
+        textAlign: 'left',
+        border: '1px solid',
+        borderColor: 'divider',
+        bgcolor: 'background.paper',
+        transition: 'border-color 120ms',
+        '&:hover, &:focus-visible': { borderColor: 'primary.main' },
+      }}
+    >
+      <Box sx={{ minWidth: 0, flexGrow: 1 }}>
+        <Typography variant="body2" color="text.secondary" noWrap>
+          {summary.label}
+        </Typography>
+        {loading ? (
+          <Box sx={{ height: 42, display: 'flex', alignItems: 'center' }}>
+            <CircularProgress size={24} />
+          </Box>
+        ) : (
+          <Typography variant="h4" component="p" sx={{ fontWeight: 700, lineHeight: 1.25 }}>
+            {summary.error ? '—' : c.total}
+          </Typography>
+        )}
+        {!loading && !summary.error && c.total > 0 && (
+          <Typography
+            variant="caption"
+            component="div"
+            noWrap
+            color={c.problem ? 'warning.main' : 'success.main'}
           >
-            <Icon icon={summary.icon} width={28} height={28} />
-          </Box>
-          <Box sx={{ minWidth: 0 }}>
-            {loading ? (
-              <CircularProgress size={24} />
-            ) : (
-              <Typography variant="h4" component="p" fontWeight={700}>
-                {summary.error ? '—' : c.total}
-              </Typography>
-            )}
-            <Typography variant="body2" color="text.secondary" noWrap>
-              {summary.label}
-            </Typography>
-            {!loading && !summary.error && c.total > 0 && (
-              <Typography variant="caption" color={c.problem ? 'warning.main' : 'success.main'}>
-                {c.healthy}/{c.total} {okLabel}
-              </Typography>
-            )}
-          </Box>
-        </CardContent>
-      </CardActionArea>
-    </Card>
+            {c.healthy}/{c.total} {okLabel}
+          </Typography>
+        )}
+      </Box>
+      <Box
+        sx={theme => ({
+          width: 44,
+          height: 44,
+          borderRadius: 2,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          flexShrink: 0,
+          bgcolor: alpha(theme.palette.primary.main, 0.14),
+          color: 'primary.main',
+        })}
+      >
+        <Icon icon={summary.icon} width={24} height={24} aria-hidden />
+      </Box>
+    </ButtonBase>
   );
 }
 
@@ -853,7 +871,7 @@ function Header({
       variant="outlined"
       sx={{
         p: 2.5,
-        borderRadius: 2,
+        borderRadius: '12px',
         display: 'flex',
         alignItems: 'center',
         gap: 2,
