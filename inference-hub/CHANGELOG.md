@@ -16,8 +16,18 @@ All notable changes to the Inference Hub plugin are documented here. The format 
 
 ### Fixed
 
-- Clickable summary tiles (Command Center and the other pages) show a highlighted border and
-  background on hover and keyboard focus, like the cards of the other plugins.
+- The summary tiles at the top of the Command Center and the other pages look like the stat
+  cards of the other plugins (name, value, icon on the right), and clickable tiles show a
+  highlighted border on hover and keyboard focus, as the other plugins' cards do.
+- The source and model server cards of the deploy wizard no longer show a grey overlay on hover:
+  like the other cards, they show a highlighted border and background.
+- With a theme plugin that restyles outlined cards (such as Headlamp Plus) installed, the selected
+  cards of the deploy wizard, the selected filter tile, the red border of a failed Playground
+  answer and the health colours of the Inference Gateway topology are shown again.
+- The cards of the Command Center, the catalog and the charts have 12px corners in every theme,
+  like the other plugins.
+- The field cards of the CRD documentation show their border on hover again when a theme plugin
+  that restyles outlined cards (such as Headlamp Plus) is installed.
 
 ## [0.7.0] — 2026-12-02
 

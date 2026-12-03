@@ -39,7 +39,13 @@ export function Panel({
   return (
     <Paper
       variant="outlined"
-      sx={{ p: 2, height: '100%', display: 'flex', flexDirection: 'column' }}
+      sx={{
+        p: 2,
+        borderRadius: '12px',
+        height: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+      }}
     >
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
         <Icon icon={icon} width={20} />

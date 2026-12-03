@@ -42,7 +42,13 @@ function StackCard({
   return (
     <Paper
       variant="outlined"
-      sx={{ p: 2, height: '100%', display: 'flex', flexDirection: 'column' }}
+      sx={{
+        p: 2,
+        borderRadius: '12px',
+        height: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+      }}
     >
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
         <Box
@@ -150,7 +156,7 @@ function SignalCard({
   const color =
     tone === 'success' ? 'success.main' : tone === 'warning' ? 'warning.main' : 'text.secondary';
   return (
-    <Paper variant="outlined" sx={{ p: 2, height: '100%' }}>
+    <Paper variant="outlined" sx={{ p: 2, borderRadius: '12px', height: '100%' }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, color }}>
         <Icon icon={icon} width={20} />
         <Typography variant="subtitle2" color="text.primary">

@@ -25,7 +25,7 @@ export function Header({
       sx={{
         p: 2.5,
         mb: 2,
-        borderRadius: 2,
+        borderRadius: '12px',
         display: 'flex',
         alignItems: 'center',
         gap: 2,

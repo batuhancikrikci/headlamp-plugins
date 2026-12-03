@@ -3,8 +3,6 @@ import {
   Alert,
   Autocomplete,
   Box,
-  Card,
-  CardActionArea,
   Chip,
   FormControl,
   FormControlLabel,
@@ -21,6 +19,7 @@ import React from 'react';
 import { isServed } from '../../api/discovery';
 import { t } from '../../common/i18n';
 import { ArgsEditor } from '../../components/common/ArgsEditor';
+import { ChoiceCard } from '../../components/common/ChoiceCard';
 import { useCoreList, useResourceList } from '../../hooks/useLive';
 import { ProfileJson, summarizeProfile } from '../../resources/profile';
 import { KubeJson } from '../../resources/types';
@@ -272,39 +271,29 @@ export function ServingStep(props: StepProps) {
           const selected = form.mode === m.id;
           return (
             <Grid item xs={12} md={6} key={m.id}>
-              <Card
-                variant="outlined"
-                sx={{
-                  height: '100%',
-                  borderColor: selected ? 'primary.main' : 'divider',
-                  borderWidth: selected ? 2 : 1,
-                  opacity: served ? 1 : 0.5,
-                }}
+              <ChoiceCard
+                selected={selected}
+                aria-pressed={selected}
+                disabled={!served}
+                onClick={() => update({ mode: m.id })}
+                sx={{ p: 2 }}
               >
-                <CardActionArea
-                  disabled={!served}
-                  onClick={() => update({ mode: m.id })}
-                  sx={{ p: 2, height: '100%' }}
-                >
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <Icon icon={m.icon} width={24} />
-                    <Typography variant="subtitle1" sx={{ fontWeight: 600, flexGrow: 1 }}>
-                      {t(m.title)}
-                    </Typography>
-                    {m.id === 'llm' && (
-                      <Chip size="small" color="primary" label={t('Recommended')} />
-                    )}
-                    {selected && <Icon icon="mdi:check-circle" width={22} />}
-                  </Box>
-                  <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                    {served
-                      ? t(m.text)
-                      : installed
-                      ? t('An existing endpoint cannot change its type.')
-                      : t('Not installed in this cluster.')}
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <Icon icon={m.icon} width={24} />
+                  <Typography variant="subtitle1" sx={{ fontWeight: 600, flexGrow: 1 }}>
+                    {t(m.title)}
                   </Typography>
-                </CardActionArea>
-              </Card>
+                  {m.id === 'llm' && <Chip size="small" color="primary" label={t('Recommended')} />}
+                  {selected && <Icon icon="mdi:check-circle" width={22} />}
+                </Box>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                  {served
+                    ? t(m.text)
+                    : installed
+                    ? t('An existing endpoint cannot change its type.')
+                    : t('Not installed in this cluster.')}
+                </Typography>
+              </ChoiceCard>
             </Grid>
           );
         })}

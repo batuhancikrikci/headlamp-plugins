@@ -270,7 +270,10 @@ function MessageBubble({
   if (message.role === 'tool') {
     return (
       <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 1.5 }}>
-        <Paper variant="outlined" sx={{ px: 1.5, py: 1, maxWidth: '88%', minWidth: 0 }}>
+        <Paper
+          variant="outlined"
+          sx={{ px: 1.5, py: 1, maxWidth: '88%', minWidth: 0, borderRadius: '12px' }}
+        >
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
             {t('Result of {{name}}', { name: message.toolName || t('the function') })}
           </Typography>
@@ -290,13 +293,15 @@ function MessageBubble({
   const cutoff = reasoningCutoffNotice(message, split.answer, reasoning);
   return (
     <Box sx={{ display: 'flex', justifyContent: isUser ? 'flex-end' : 'flex-start', mb: 1.5 }}>
-      <Paper
-        variant="outlined"
+      {/* A Box, not a Paper: themes that restyle outlined Papers would hide the error border. */}
+      <Box
         sx={{
           px: 1.5,
           py: 1,
           maxWidth: '88%',
           minWidth: 0,
+          border: '1px solid',
+          borderRadius: '12px',
           bgcolor: isUser ? 'action.selected' : 'background.paper',
           borderColor: message.error ? 'error.main' : 'divider',
         }}
@@ -345,7 +350,7 @@ function MessageBubble({
             {message.result && <Stats result={message.result} />}
           </>
         )}
-      </Paper>
+      </Box>
     </Box>
   );
 }

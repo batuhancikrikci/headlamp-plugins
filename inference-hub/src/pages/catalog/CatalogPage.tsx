@@ -43,7 +43,10 @@ function CatalogCard({ entry }: { entry: CatalogEntry }) {
   const { model } = entry;
   const scheme = SCHEME_INFO[model.scheme];
   return (
-    <Card variant="outlined" sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+    <Card
+      variant="outlined"
+      sx={{ borderRadius: '12px', height: '100%', display: 'flex', flexDirection: 'column' }}
+    >
       <CardContent sx={{ flexGrow: 1, pb: 1 }}>
         <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'flex-start' }}>
           <ModelAvatar model={model} size={44} />

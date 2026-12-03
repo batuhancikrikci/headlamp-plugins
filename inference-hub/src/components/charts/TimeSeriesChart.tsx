@@ -56,7 +56,7 @@ export function TimeSeriesChart({
   const id = React.useId().replace(/:/g, '');
 
   return (
-    <Paper variant="outlined" sx={{ p: 2, height: '100%' }}>
+    <Paper variant="outlined" sx={{ p: 2, borderRadius: '12px', height: '100%' }}>
       <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', mb: 1 }}>
         <Typography variant="subtitle2">{title}</Typography>
         {last && (

@@ -4,8 +4,6 @@ import {
   Alert,
   Autocomplete,
   Box,
-  Card,
-  CardActionArea,
   Checkbox,
   Chip,
   FormControlLabel,
@@ -19,6 +17,7 @@ import {
 import React from 'react';
 import { isServed } from '../../api/discovery';
 import { t } from '../../common/i18n';
+import { ChoiceCard } from '../../components/common/ChoiceCard';
 import { ModelAvatar, ModelTraits } from '../../components/common/ModelAvatar';
 import { useCoreList, useResourceList } from '../../hooks/useLive';
 import { KubeJson } from '../../resources/types';
@@ -91,70 +90,64 @@ function CatalogPicker({ form, update, errors }: Pick<StepProps, 'form' | 'updat
           const copies = item?.status?.copies;
           return (
             <Grid item xs={12} sm={6} lg={4} key={o.name}>
-              <Card
-                variant="outlined"
-                sx={{
-                  borderColor: selected ? 'primary.main' : 'divider',
-                  borderWidth: selected ? 2 : 1,
+              <ChoiceCard
+                selected={selected}
+                aria-pressed={selected}
+                onClick={() => {
+                  const served = suggestServedName(o.uri);
+                  update({
+                    cacheName: o.name,
+                    uri: o.uri,
+                    servedModelName: served,
+                    name: form.name || suggestName(served || o.name),
+                  });
                 }}
+                sx={{ p: 1.5 }}
               >
-                <CardActionArea
-                  onClick={() => {
-                    const served = suggestServedName(o.uri);
-                    update({
-                      cacheName: o.name,
-                      uri: o.uri,
-                      servedModelName: served,
-                      name: form.name || suggestName(served || o.name),
-                    });
+                <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center' }}>
+                  <ModelAvatar model={model} size={36} />
+                  <Box sx={{ minWidth: 0, flexGrow: 1 }}>
+                    <Typography variant="subtitle2" noWrap>
+                      {model.name || o.name}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary" noWrap component="div">
+                      {[model.provider?.label, o.modelSize].filter(Boolean).join(' · ')}
+                    </Typography>
+                  </Box>
+                  {selected && <Icon icon="mdi:check-circle" width={22} />}
+                </Box>
+                <Box
+                  sx={{
+                    mt: 1,
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 1,
                   }}
-                  sx={{ p: 1.5 }}
                 >
-                  <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center' }}>
-                    <ModelAvatar model={model} size={36} />
-                    <Box sx={{ minWidth: 0, flexGrow: 1 }}>
-                      <Typography variant="subtitle2" noWrap>
-                        {model.name || o.name}
-                      </Typography>
-                      <Typography variant="caption" color="text.secondary" noWrap component="div">
-                        {[model.provider?.label, o.modelSize].filter(Boolean).join(' · ')}
-                      </Typography>
-                    </Box>
-                    {selected && <Icon icon="mdi:check-circle" width={22} />}
-                  </Box>
-                  <Box
-                    sx={{
-                      mt: 1,
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: 1,
-                    }}
-                  >
-                    <ModelTraits model={model} />
-                    {copies && (
-                      <Tooltip
-                        title={t('Cached on {{a}} of {{t}} nodes', {
-                          a: copies.available ?? 0,
-                          t: copies.total ?? 0,
-                        })}
-                      >
-                        <Chip
-                          size="small"
-                          icon={<Icon icon="mdi:database-check-outline" />}
-                          label={`${copies.available ?? 0}/${copies.total ?? 0}`}
-                          color={
-                            copies.available && copies.available === copies.total
-                              ? 'success'
-                              : 'default'
-                          }
-                          variant="outlined"
-                        />
-                      </Tooltip>
-                    )}
-                  </Box>
-                </CardActionArea>
-              </Card>
+                  <ModelTraits model={model} />
+                  {copies && (
+                    <Tooltip
+                      title={t('Cached on {{a}} of {{t}} nodes', {
+                        a: copies.available ?? 0,
+                        t: copies.total ?? 0,
+                      })}
+                    >
+                      <Chip
+                        size="small"
+                        icon={<Icon icon="mdi:database-check-outline" />}
+                        label={`${copies.available ?? 0}/${copies.total ?? 0}`}
+                        color={
+                          copies.available && copies.available === copies.total
+                            ? 'success'
+                            : 'default'
+                        }
+                        variant="outlined"
+                      />
+                    </Tooltip>
+                  )}
+                </Box>
+              </ChoiceCard>
             </Grid>
           );
         })}

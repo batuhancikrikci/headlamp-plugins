@@ -1,6 +1,6 @@
 import { Icon } from '@iconify/react';
 import { Link } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
-import { Box, Chip, Paper, Tooltip, Typography } from '@mui/material';
+import { Box, Chip, Tooltip, Typography } from '@mui/material';
 import React from 'react';
 import { t } from '../../common/i18n';
 import { StatusBadge } from '../../components/common/StatusBadge';
@@ -32,12 +32,15 @@ function Stage({
 }) {
   const color = health ? TONE[health.health] : 'divider';
   return (
-    <Paper
-      variant="outlined"
+    // A Box, not a Paper: themes that restyle outlined Papers would hide the health colour.
+    <Box
       sx={{
         p: 1.25,
         minWidth: 170,
         flex: '1 1 170px',
+        border: '1px solid',
+        borderColor: 'divider',
+        borderRadius: 1,
         borderTop: 3,
         borderTopColor: color,
         bgcolor: 'background.default',
@@ -52,7 +55,7 @@ function Stage({
         </Typography>
       </Box>
       {children}
-    </Paper>
+    </Box>
   );
 }
 
