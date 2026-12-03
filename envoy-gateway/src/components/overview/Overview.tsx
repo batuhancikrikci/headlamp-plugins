@@ -163,7 +163,7 @@ export function Panel({
   return (
     <Paper
       variant="outlined"
-      sx={{ p: 2.5, borderRadius: 2, display: 'flex', flexDirection: 'column', minWidth: 0 }}
+      sx={{ p: 2.5, borderRadius: '12px', display: 'flex', flexDirection: 'column', minWidth: 0 }}
     >
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
         <Box sx={{ color: 'text.secondary', display: 'flex' }}>
@@ -247,7 +247,7 @@ export function Header({
       variant="outlined"
       sx={{
         p: 2.5,
-        borderRadius: 2,
+        borderRadius: '12px',
         display: 'flex',
         alignItems: 'center',
         gap: 2,
@@ -309,7 +309,7 @@ export function ComponentCard({ component }: { component: ComponentStatus }) {
   const info = COMPONENT_INFO[component.id];
   const tone = HEALTH_TONE[componentHealth(component, info.optional)];
   return (
-    <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
+    <Paper variant="outlined" sx={{ p: 2, borderRadius: '12px' }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1.5 }}>
         <IconBadge icon={info.icon} tone={tone} size={40} />
         <Box sx={{ minWidth: 0 }}>
@@ -369,7 +369,7 @@ export function StatCard({ stat }: { stat: Stat }) {
   );
   const sx = {
     p: 2,
-    borderRadius: 2,
+    borderRadius: '12px',
     display: 'flex',
     alignItems: 'center',
     gap: 1.5,
@@ -596,7 +596,7 @@ export function ActionCard({
       onClick={onClick}
       sx={{
         p: 1.5,
-        borderRadius: 2,
+        borderRadius: '12px',
         border: '1px solid',
         borderColor: 'divider',
         display: 'flex',
@@ -856,7 +856,7 @@ function Inventory({
       }}
     >
       {INVENTORY_GROUPS.map(group => (
-        <Paper key={group.id} variant="outlined" sx={{ p: 1.5, borderRadius: 2, minWidth: 0 }}>
+        <Paper key={group.id} variant="outlined" sx={{ p: 1.5, borderRadius: '12px', minWidth: 0 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5, px: 1, py: 0.5 }}>
             <Box sx={{ color: 'primary.main', display: 'flex' }}>
               <Icon icon={group.icon} width={20} />

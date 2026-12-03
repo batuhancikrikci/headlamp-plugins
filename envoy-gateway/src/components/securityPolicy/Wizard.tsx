@@ -1,5 +1,5 @@
 import { Icon } from '@iconify/react';
-import { Alert, Box, Card, CardActionArea, Typography } from '@mui/material';
+import { Alert, Box, Typography } from '@mui/material';
 import React from 'react';
 import { ResourceFormProps } from '../../common/form/ResourceEditor';
 import { ValidationError } from '../../common/form/types';
@@ -7,6 +7,7 @@ import { SummaryList, Wizard } from '../../common/form/Wizard';
 import { useText } from '../../common/i18n';
 import { AUTH_METHODS, AuthMethod, SecurityPolicy } from '../../resources/securityPolicy';
 import { isGeneralError } from '../../utils/validation';
+import { ChoiceCard } from '../common/ChoiceCard';
 import { FeatureChips, TargetRefsList } from '../common/SharedComponents';
 import { spFeatures } from '../features';
 import { SPGeneralSection } from './Form';
@@ -91,33 +92,26 @@ function SecurityPolicyWizardSteps({
                   const [title, description] = authText(m);
                   const isOn = selected.includes(m);
                   return (
-                    <Card
+                    <ChoiceCard
                       key={m}
-                      variant="outlined"
-                      sx={{
-                        borderColor: isOn ? 'primary.main' : undefined,
-                        borderWidth: isOn ? 2 : 1,
-                      }}
+                      selected={isOn}
+                      aria-pressed={isOn}
+                      onClick={() => toggleMethod(m)}
+                      sx={{ p: 2 }}
                     >
-                      <CardActionArea
-                        onClick={() => toggleMethod(m)}
-                        sx={{ p: 2, height: '100%' }}
-                        aria-pressed={isOn}
-                      >
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                          <Box sx={{ color: 'primary.main', display: 'flex' }}>
-                            <Icon icon={AUTH_ICONS[m]} width={24} />
-                          </Box>
-                          <Typography variant="subtitle1" sx={{ fontWeight: 600, flexGrow: 1 }}>
-                            {title}
-                          </Typography>
-                          {isOn && <Icon icon="mdi:check-circle" />}
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                        <Box sx={{ color: 'primary.main', display: 'flex' }}>
+                          <Icon icon={AUTH_ICONS[m]} width={24} />
                         </Box>
-                        <Typography variant="body2" color="text.secondary">
-                          {description}
+                        <Typography variant="subtitle1" sx={{ fontWeight: 600, flexGrow: 1 }}>
+                          {title}
                         </Typography>
-                      </CardActionArea>
-                    </Card>
+                        {isOn && <Icon icon="mdi:check-circle" />}
+                      </Box>
+                      <Typography variant="body2" color="text.secondary">
+                        {description}
+                      </Typography>
+                    </ChoiceCard>
                   );
                 })}
               </Box>

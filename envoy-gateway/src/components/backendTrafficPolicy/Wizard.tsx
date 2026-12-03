@@ -1,5 +1,5 @@
 import { Icon } from '@iconify/react';
-import { Box, Card, CardActionArea, Chip, Typography } from '@mui/material';
+import { Box, Chip, Typography } from '@mui/material';
 import React from 'react';
 import { ResourceFormProps } from '../../common/form/ResourceEditor';
 import { SummaryList, Wizard } from '../../common/form/Wizard';
@@ -7,6 +7,7 @@ import { useText } from '../../common/i18n';
 import { BackendTrafficPolicy } from '../../resources/backendTrafficPolicy';
 import { activeBTPPresets, BTP_PRESETS, BTPPresetId, toggleBTPPreset } from '../../utils/templates';
 import { isGeneralError } from '../../utils/validation';
+import { ChoiceCard } from '../common/ChoiceCard';
 import { FeatureChips, TargetRefsList } from '../common/SharedComponents';
 import { btpFeatures } from '../features';
 import { BTPGeneralSection } from './Form';
@@ -116,33 +117,26 @@ export function BackendTrafficPolicyWizard({
                 const [title, description] = presetText(p.id);
                 const selected = active.includes(p.id);
                 return (
-                  <Card
+                  <ChoiceCard
                     key={p.id}
-                    variant="outlined"
-                    sx={{
-                      borderColor: selected ? 'primary.main' : undefined,
-                      borderWidth: selected ? 2 : 1,
-                    }}
+                    selected={selected}
+                    aria-pressed={selected}
+                    onClick={() => togglePreset(p.id)}
+                    sx={{ p: 2 }}
                   >
-                    <CardActionArea
-                      onClick={() => togglePreset(p.id)}
-                      sx={{ p: 2, height: '100%' }}
-                      aria-pressed={selected}
-                    >
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                        <Box sx={{ color: 'primary.main', display: 'flex' }}>
-                          <Icon icon={PRESET_ICONS[p.id]} width={24} />
-                        </Box>
-                        <Typography variant="subtitle1" sx={{ fontWeight: 600, flexGrow: 1 }}>
-                          {title}
-                        </Typography>
-                        {selected && <Icon icon="mdi:check-circle" color="currentColor" />}
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                      <Box sx={{ color: 'primary.main', display: 'flex' }}>
+                        <Icon icon={PRESET_ICONS[p.id]} width={24} />
                       </Box>
-                      <Typography variant="body2" color="text.secondary">
-                        {description}
+                      <Typography variant="subtitle1" sx={{ fontWeight: 600, flexGrow: 1 }}>
+                        {title}
                       </Typography>
-                    </CardActionArea>
-                  </Card>
+                      {selected && <Icon icon="mdi:check-circle" color="currentColor" />}
+                    </Box>
+                    <Typography variant="body2" color="text.secondary">
+                      {description}
+                    </Typography>
+                  </ChoiceCard>
                 );
               })}
             </Box>
