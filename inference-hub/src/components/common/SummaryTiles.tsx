@@ -44,6 +44,10 @@ export function SummaryTiles({ tiles }: { tiles: SummaryTile[] }) {
             bgcolor: 'background.paper',
             color: 'inherit',
             font: 'inherit',
+            ...(tile.onClick && {
+              transition: 'border-color 120ms, background-color 120ms',
+              '&:hover, &:focus-visible': { borderColor: 'primary.main', bgcolor: 'action.hover' },
+            }),
           }}
         >
           <Box sx={{ color: tile.color || 'text.secondary', display: 'flex' }}>
