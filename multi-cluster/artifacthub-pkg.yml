@@ -1,10 +1,10 @@
 # Artifact Hub metadata of the Multicluster Hub plugin. The release workflow updates version, createdAt,
 # archive-url and archive-checksum when a tag named multi-cluster-v<version> is pushed.
-version: 0.2.2
+version: 0.2.3
 name: multi-cluster
 displayName: Multicluster Hub
-createdAt: "2026-12-02T09:35:24Z"
-digest: "93190e02097b317815781860fb2aba14efe4a79cb2beeaeff4176f37bb4166e9"
+createdAt: "2026-12-07T21:45:25Z"
+digest: "9567d954a80ffe3a9faf5cf673ce71471530fd30360ac77a188dd83c51ec4c58"
 description: 'Multicluster Hub: Headlamp plugin for managing Open Cluster Management (OCM) hubs — clusters, cluster sets, placements, ManifestWorks, add-ons, application subscriptions and GitOps, with guided forms and wizards'
 logoPath: docs/logo.png
 license: Apache-2.0
@@ -34,7 +34,7 @@ install: |
   ## Headlamp desktop
 
   Open the plugin catalog in Headlamp, search for "Multicluster Hub" and install it. Alternatively,
-  download `multi-cluster-0.2.2.tar.gz` from the GitHub release and extract it into the Headlamp plugins
+  download `multi-cluster-0.2.3.tar.gz` from the GitHub release and extract it into the Headlamp plugins
   directory (for example `~/.config/Headlamp/plugins/` on Linux), then reload Headlamp.
 
   ## Headlamp in-cluster
@@ -48,19 +48,19 @@ install: |
       plugins:
         - name: multi-cluster
           source: https://artifacthub.io/packages/headlamp/batuhancikrikci-headlamp-plugins/multi-cluster
-          version: 0.2.2
+          version: 0.2.3
   ```
 changes:
   - kind: fixed
-    description: "Importing a cluster with add-ons stopped at the last step with \"Namespace is required\": the Namespace created for the add-ons was taken for a namespaced object, because kinds the plugin does not define were all treated as namespaced. The cluster-scoped built-in kinds (Namespace, ClusterRole, CustomResourceDefinition, …) are now known, also in the forms and the policy templates."
-  - kind: changed
-    description: "The add-on install namespace is filled in with OCM's default, `open-cluster-management-agent-addon`, in the import wizard, the add-on dialog of a cluster and the new ManagedClusterAddOn (v1alpha1) and AddOnDeploymentConfig forms, instead of being an empty field; cleared, OCM still uses its default."
-  - kind: changed
-    description: "The join command of the import wizard turns on every klusterlet feature gate with `--feature-gates` (ClusterClaim, AddonManagement, ClusterProperty, V1beta1CSRAPICompatibility, MultipleHubs, ExecutorValidatingCaches, RawFeedbackJsonString, ManifestWorkApplyLogs and ManifestWorkApplyMetrics, the spoke gates of clusteradm v1.4). Older clusteradm versions may reject the names they do not know."
-  - kind: changed
-    description: "The join command is ready to run: when the Join step opens, the wizard asks the TokenRequest API for a one-hour token of `open-cluster-management/agent-registration-bootstrap` (as `clusteradm get token` does; no Secret is read, the token is not stored) and fills in the hub API server Headlamp connects to, or the one in `kube-public/cluster-info` when Headlamp runs inside the hub. Without the permission or the ServiceAccount the token stays a placeholder with the reason."
+    description: "The join command of the import wizard takes the hub API server address only from the server in the hub's `kube-public/cluster-info` ConfigMap, exactly as it is written there. Without it the command keeps the `<hub API server URL>` placeholder. It used to take the address Headlamp connects to, which, with Headlamp running inside the hub, is the in-cluster service IP that managed clusters cannot reach."
+  - kind: fixed
+    description: "The guided action cards of the overview also highlight their background on hover, and the titles of the inventory cards, which open the section, highlight on hover and keyboard focus."
+  - kind: fixed
+    description: "The cards of the overview have 12px corners in every theme, instead of following the theme's corner radius."
+  - kind: fixed
+    description: "The field cards of the CRD documentation show their border on hover again when a theme plugin that restyles outlined cards (such as Headlamp Plus) is installed."
 annotations:
-  headlamp/plugin/archive-url: https://github.com/batuhancikrikci/headlamp-plugins/releases/download/multi-cluster-v0.2.2/multi-cluster-0.2.2.tar.gz
-  headlamp/plugin/archive-checksum: sha256:7b771c7ffa9ac5971a7e480c7b04400933a5fd5049acf2bc7da656ea7f9cfa0e
+  headlamp/plugin/archive-url: https://github.com/batuhancikrikci/headlamp-plugins/releases/download/multi-cluster-v0.2.3/multi-cluster-0.2.3.tar.gz
+  headlamp/plugin/archive-checksum: sha256:25195776f946577357792cb5991d6b242dc5d20213f8c2776579fd6274602a66
   headlamp/plugin/version-compat: '>=0.45.0'
   headlamp/plugin/distro-compat: in-cluster,web,desktop
