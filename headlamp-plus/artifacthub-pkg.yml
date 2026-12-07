@@ -1,10 +1,10 @@
 # Artifact Hub metadata of the Headlamp Plus plugin. The release workflow updates version, createdAt,
 # archive-url and archive-checksum when a tag named headlamp-plus-v<version> is pushed.
-version: 0.3.0
+version: 0.3.1
 name: headlamp-plus
 displayName: Headlamp Plus
-createdAt: "2026-12-02T18:27:17Z"
-digest: "732eb5939d506be89faf021e8c19cfe65de57dfac1f6c1cdaa8276c66bcbedcd"
+createdAt: "2026-12-07T21:44:53Z"
+digest: "af5e769de40d1e159e018b8e42fcc9e6259ca926c422e119f826534ba83dd5bb"
 description: "Headlamp Plus: Headlamp's original light and dark themes as the only choices, an English-only UI, cluster, workloads and namespace dashboards with usage trends, readiness, revision and node views, events, images, quotas, recent changes, storage, network, security, jobs, upgrade readiness and resource efficiency pages, and same-tab OIDC sign-in"
 logoPath: docs/logo.png
 license: Apache-2.0
@@ -32,7 +32,7 @@ install: |
   ## Headlamp desktop
 
   Open the plugin catalog in Headlamp, search for "Headlamp Plus" and install it. Alternatively,
-  download `headlamp-plus-0.3.0.tar.gz` from the GitHub release and extract it into the Headlamp plugins
+  download `headlamp-plus-0.3.1.tar.gz` from the GitHub release and extract it into the Headlamp plugins
   directory (for example `~/.config/Headlamp/plugins/` on Linux), then reload Headlamp.
 
   ## Headlamp in-cluster
@@ -46,63 +46,15 @@ install: |
       plugins:
         - name: headlamp-plus
           source: https://artifacthub.io/packages/headlamp/batuhancikrikci-headlamp-plugins/headlamp-plus
-          version: 0.3.0
+          version: 0.3.1
   ```
 changes:
-  - kind: added
-    description: "**Namespace picker on every Headlamp Plus page**: Storage, Network, Security, Jobs and Upgrade readiness now have one, like Events, Images, Quotas, Recent changes and Resource efficiency. With a namespace chosen, a page shows its objects: Storage its claims, the volumes bound to them and the classes they use; Security its pods, its Pod Security level and its service accounts bound to cluster-admin. The storage class count, kubelet versions and deprecated APIs stay cluster-wide. On Security, a system namespace picked by name is shown even with \"Include system namespaces\" off."
-  - kind: added
-    description: "**Pods table column**: the reason and exit code of the last container restart, in Headlamp's Pods table."
-  - kind: added
-    description: "**Readiness section** on the Pod, Deployment, StatefulSet and DaemonSet pages, right below the metadata: ready, or why not, from the status and the namespace's recent warning events (refreshed every 15 seconds) — not scheduled, init container failures, image pull and configuration errors, crash loops with the last exit (and a hint for OOMKilled), containers stuck in creation with the mount events, readiness probe failures, out-of-memory restarts and evictions. Workloads add failed pod creation (for example a quota) and stalled rollouts, and merge the same finding across their pods."
-  - kind: added
-    description: "**Deployment revisions** at the end of the Deployment page: the revisions it rolled out (its ReplicaSets, by owner) with their age, ready pods, images and `kubernetes.io/change-cause`, and a line diff of the pod templates of any two (current against the previous one by default, without the `pod-template-hash` label)."
-  - kind: added
-    description: "**Protected namespaces**: on a details page, Delete asks for the object's name when the object is in a protected namespace — `kube-system`, `kube-public`, `kube-node-lease`, or any namespace labelled `headlamp-plus/protected=true` — or is such a namespace. Elsewhere Headlamp's own Delete button is kept. Bulk delete from the lists is not covered, because plugins cannot change it."
-  - kind: added
-    description: "**Copy menu** on every details page: the `kubectl get -o yaml`, `kubectl describe` and, for pods, `kubectl logs` commands for the object, or its YAML without the status, `managedFields`, `resourceVersion`, `uid` and the other fields the server sets."
-  - kind: added
-    description: "**Cluster health chip** in the app bar while a cluster is open: the errors and warnings of the cluster, counted with the rules of the cluster overview from nodes, pods, deployments, stateful and daemon sets read once a minute (not watched, to stay light on every page). A click opens the cluster overview."
-  - kind: added
-    description: "**Warnings panel** at the bottom while a cluster is open: a thin bar with the number of Warning events of the last 15 minutes (read every 15 seconds); opened, it lists them newest first with the object, reason, message and how often they happened. Whether it is open is remembered in the browser."
-  - kind: added
-    description: "**Headlamp Plus menu**: one sidebar group, \"Headlamp Plus\", holds the pages of the plugin; the group opens its first page. Its icon is the plugin mark of the Artifact Hub logo, drawn in the single colour of the other sidebar icons."
-  - kind: added
-    description: "**Events explorer** (Headlamp Plus › Events): the events of the whole cluster over the last 15 minutes to 24 hours, filtered by type, namespace and text, with counts, a timeline of warning and normal events, the most frequent reasons, the objects with the most warnings, and the list (newest 500). Kubernetes keeps events for about an hour by default."
-  - kind: added
-    description: "**Image inventory** (Headlamp Plus › Images): the container images of the running and pending pods with their registry, pods, namespaces and pull policy, the registries in use, and flags for images that pull `latest` (or have no tag) and for tags whose pods run different image digests (tag drift)."
-  - kind: added
-    description: "**Quotas and limits** (Headlamp Plus › Quotas and limits): the use of every ResourceQuota of the cluster, fullest first and coloured at 75 % and 90 %; the default requests and limits, min and max of every LimitRange; and the namespaces that run pods without a quota (system namespaces left out)."
-  - kind: added
-    description: "**Recent changes** (Headlamp Plus › Recent changes): the objects of 16 kinds (workloads, services, configuration, claims, networking, autoscaling, RBAC, namespaces) changed in the last hour, day or week, newest first, with the field manager that changed them (`metadata.managedFields`: kubectl, Helm, Argo CD, a controller…) and whether they were created. Status updates do not count, controller changes can be hidden, and Secrets are not read, because listing them returns their data."
-  - kind: added
-    description: "**Node overview** at the top of each node page: requests, limits and usage against what the node can allocate, pod slots, conditions and failing pods, taints, the heaviest pods and the node's usage trend."
-  - kind: added
-    description: "**Storage, Network, Security, Jobs, Upgrade readiness and Resource efficiency** pages under Headlamp Plus: claims, volumes and storage classes with the fullest volumes; services, endpoints, ingresses and NetworkPolicy coverage; pod isolation findings, Pod Security levels and cluster-admin bindings (Secrets are not read); cron jobs with their runs, missed schedules, failing streaks and runs outlasting their schedule; kubelet version skew, PodDisruptionBudgets that block drains and deprecated APIs still requested; and requested against used CPU and memory per workload, now or over the last 24 hours (no costs)."
-  - kind: changed
-    description: "**A more modern look**, in the colours of Headlamp's own themes:"
-  - kind: changed
-    description: "hairline borders on cards, tables and the app bar (menus and popovers keep the theme's divider);"
-  - kind: changed
-    description: "softer corners: 8px for buttons and fields, 12px for cards and dialogs (6px before);"
-  - kind: changed
-    description: "equal-width digits, so numbers line up in tables and counters;"
-  - kind: changed
-    description: "the selected sidebar item is an inset pill;"
-  - kind: changed
-    description: "a focus ring in the theme's primary colour for keyboard navigation;"
-  - kind: changed
-    description: "a light row hover in tables, with a short transition unless the system asks for reduced motion;"
-  - kind: changed
-    description: "outlined buttons with a neutral border, so the filled button stands out as the main action;"
-  - kind: changed
-    description: "soft status chips: filled success, error, warning and info chips are a light tint of the theme's status colour with that colour as text, darkened (light) or lightened (dark) only as far as needed to read at 4.5:1."
   - kind: fixed
-    description: "**Stutter when changing pages**: the scrollbar was styled with `::-webkit-scrollbar` rules, which make Chromium restyle much of the page whenever elements are added or measured (on the Pods list about 18 times as long). The thin, neutral scrollbar now uses the standard `scrollbar-width` and `scrollbar-color`; its thumb is no longer rounded or darker on hover."
+    description: "The cards of the overview and the dashboards have 12px corners like the panels: with the plugin's 8px theme radius, stat and action cards had 16px corners next to 12px panels."
   - kind: fixed
-    description: "**Cluster overview events**: the object link of an event opened a broken details page (for a pod: errors reading `spec.containers`, `spec.nodeName` and `status.containerStatuses`). The link handed Headlamp a name-only object, which Headlamp kept as the object itself; it now only opens the page, which loads the object."
+    description: "The field cards of the CRD documentation show their border on hover again; the plugin's hairline card borders hid it."
 annotations:
-  headlamp/plugin/archive-url: https://github.com/batuhancikrikci/headlamp-plugins/releases/download/headlamp-plus-v0.3.0/headlamp-plus-0.3.0.tar.gz
-  headlamp/plugin/archive-checksum: sha256:8a2f57580867c9d07239a6ef6e89490ca84eb987685d1359914e75094b069f64
+  headlamp/plugin/archive-url: https://github.com/batuhancikrikci/headlamp-plugins/releases/download/headlamp-plus-v0.3.1/headlamp-plus-0.3.1.tar.gz
+  headlamp/plugin/archive-checksum: sha256:d1ea314f1cbfbe75020fc7f7eb7f77d609499910ee76f27158e2912a9325bf6f
   headlamp/plugin/version-compat: '>=0.45.0'
   headlamp/plugin/distro-compat: in-cluster,web,desktop
