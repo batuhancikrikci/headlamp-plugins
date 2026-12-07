@@ -1,10 +1,10 @@
 # Artifact Hub metadata of the Monitoring plugin. The release workflow updates version, createdAt,
 # archive-url and archive-checksum when a tag named monitoring-v<version> is pushed.
-version: 0.5.0
+version: 0.5.1
 name: monitoring
 displayName: Monitoring
-createdAt: "2026-12-02T09:35:10Z"
-digest: "375e4e32e17e811113a89882481bed99c765f84bc875d5c06bf1236c136b4abd"
+createdAt: "2026-12-07T21:45:22Z"
+digest: "e54e510914de8b447965dd2c48eaf6f2a2ad4456b65aec935d2e99160591e6b2"
 description: 'Headlamp plugin for managing kube-prometheus-stack (Prometheus Operator) resources'
 logoPath: docs/logo.png
 license: Apache-2.0
@@ -37,7 +37,7 @@ install: |
   ## Headlamp desktop
 
   Open the plugin catalog in Headlamp, search for "Monitoring" and install it. Alternatively,
-  download `monitoring-0.5.0.tar.gz` from the GitHub release and extract it into the Headlamp plugins
+  download `monitoring-0.5.1.tar.gz` from the GitHub release and extract it into the Headlamp plugins
   directory (for example `~/.config/Headlamp/plugins/` on Linux), then reload Headlamp.
 
   ## Headlamp in-cluster
@@ -51,15 +51,17 @@ install: |
       plugins:
         - name: monitoring
           source: https://artifacthub.io/packages/headlamp/batuhancikrikci-headlamp-plugins/monitoring
-          version: 0.5.0
+          version: 0.5.1
   ```
 changes:
-  - kind: changed
-    description: "The ServiceMonitor and PodMonitor wizards choose a selector that matches only the Service or Pod they start from: its identity labels, plus the labels that tell it apart from the other objects in scope (for example `app.kubernetes.io/component`, which separates the workload and scheduler Services of a KServe LLMInferenceService). Labels that change on upgrades (`helm.sh/chart`, `app.kubernetes.io/version`, `pod-template-hash`, …) are never chosen."
-  - kind: changed
-    description: "The labels of the chosen Service or Pod are shown as chips that add or remove them from the selector. A warning lists other objects the selector also matches, with \"Only this Service\" (or Pod) to narrow it, and says when they carry the same labels and cannot be told apart. Another warning appears when the selector uses a label that changes on upgrades."
+  - kind: fixed
+    description: "The resource cards of the overview look like the stat cards of the other plugins (name, count and state, icon on the right) and show a highlighted border on hover instead of a grey overlay. The integration cards of the AlertmanagerConfig form show a highlighted border and background on hover instead of a grey overlay."
+  - kind: fixed
+    description: "The cards of the overview have 12px corners in every theme, instead of following the theme's corner radius."
+  - kind: fixed
+    description: "The field cards of the CRD documentation show their border on hover again when a theme plugin that restyles outlined cards (such as Headlamp Plus) is installed."
 annotations:
-  headlamp/plugin/archive-url: https://github.com/batuhancikrikci/headlamp-plugins/releases/download/monitoring-v0.5.0/monitoring-0.5.0.tar.gz
-  headlamp/plugin/archive-checksum: sha256:2c87a1e3e1baf694027828224eae22988a9871f6c74000c27d50810e844d2242
+  headlamp/plugin/archive-url: https://github.com/batuhancikrikci/headlamp-plugins/releases/download/monitoring-v0.5.1/monitoring-0.5.1.tar.gz
+  headlamp/plugin/archive-checksum: sha256:2e9b91f59d4d600f0b72ad3be5170fab43a9b7a601995486c2e7d8a703f83063
   headlamp/plugin/version-compat: '>=0.45.0'
   headlamp/plugin/distro-compat: in-cluster,web,desktop
