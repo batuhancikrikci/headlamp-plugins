@@ -1,10 +1,10 @@
 # Artifact Hub metadata of the Inference Hub plugin. The release workflow updates version, createdAt,
 # archive-url and archive-checksum when a tag named inference-hub-v<version> is pushed.
-version: 0.7.0
+version: 0.7.1
 name: inference-hub
 displayName: Inference Hub
-createdAt: "2026-12-02T09:35:37Z"
-digest: "858a977fe75a424c9493cb345f75f857f4b6bcec208049474451b25e2970f9fb"
+createdAt: "2026-12-07T21:44:30Z"
+digest: "6a029d515e8a44fd99c8275c34ccd34fc5539c6acd73e0e45f985a4dfc960e87"
 description: 'Inference Hub: an AI/LLM platform experience for Headlamp covering KServe, llm-d, the Gateway API Inference Extension, vLLM and the NVIDIA GPU Operator'
 logoPath: docs/logo.png
 license: Apache-2.0
@@ -39,7 +39,7 @@ install: |
   ## Headlamp desktop
 
   Open the plugin catalog in Headlamp, search for "Inference Hub" and install it. Alternatively,
-  download `inference-hub-0.7.0.tar.gz` from the GitHub release and extract it into the Headlamp plugins
+  download `inference-hub-0.7.1.tar.gz` from the GitHub release and extract it into the Headlamp plugins
   directory (for example `~/.config/Headlamp/plugins/` on Linux), then reload Headlamp.
 
   ## Headlamp in-cluster
@@ -53,15 +53,25 @@ install: |
       plugins:
         - name: inference-hub
           source: https://artifacthub.io/packages/headlamp/batuhancikrikci-headlamp-plugins/inference-hub
-          version: 0.7.0
+          version: 0.7.1
   ```
 changes:
   - kind: changed
-    description: "Extra vLLM and runtime arguments in the deploy wizard, the edit form and the model profile form are a list instead of one text field: type an argument and press Enter to add it as a row (several pasted at once are added one by one, and \"--flag value\" becomes \"--flag=value\"); rows can be edited and removed. Warnings point at an argument that is not a flag, a flag given twice and, for `VLLM_ADDITIONAL_ARGS`, a value with a space. The arguments are still stored as one string, shown below the list."
+    description: "Extra vLLM and runtime arguments are chips inside the field instead of a list of rows below it, so the field takes far less room. Click a chip to edit it in the field (Enter puts it back in its place, Escape cancels) or remove it with its close icon. A chip with a warning is outlined in the warning colour and shows the warning in its tooltip. The stored string is in the tooltip of the info icon in the field."
   - kind: fixed
-    description: "A quoted value after \"=\" (for example `--chat-template-kwargs='{\"enable_thinking\": false}'`) kept its quotes when the arguments of an InferenceService were split."
+    description: "Extra arguments are written the way vLLM reads them. Changing the list no longer removes the quotes around a value such as `--speculative-config '{\"method\":\"mtp\"}'`: the KServe presets pass VLLM_ADDITIONAL_ARGS through a shell, which split such a value or dropped its inner quotes. Arguments you don't change keep their text, so opening a chip and saving it unchanged changes nothing. New and edited arguments are written as `--flag value`, with shell quotes where needed, and InferenceService arguments with spaces or JSON come back unchanged after an edit. The chips show the values vLLM gets, and a chip warns when the stored text has an unclosed quote or unquoted braces; editing it and pressing Enter quotes it."
+  - kind: fixed
+    description: "The summary tiles at the top of the Command Center and the other pages look like the stat cards of the other plugins (name, value, icon on the right), and clickable tiles show a highlighted border on hover and keyboard focus, as the other plugins' cards do."
+  - kind: fixed
+    description: "The source and model server cards of the deploy wizard no longer show a grey overlay on hover: like the other cards, they show a highlighted border and background."
+  - kind: fixed
+    description: "With a theme plugin that restyles outlined cards (such as Headlamp Plus) installed, the selected cards of the deploy wizard, the selected filter tile, the red border of a failed Playground answer and the health colours of the Inference Gateway topology are shown again."
+  - kind: fixed
+    description: "The cards of the Command Center, the catalog and the charts have 12px corners in every theme, like the other plugins."
+  - kind: fixed
+    description: "The field cards of the CRD documentation show their border on hover again when a theme plugin that restyles outlined cards (such as Headlamp Plus) is installed."
 annotations:
-  headlamp/plugin/archive-url: https://github.com/batuhancikrikci/headlamp-plugins/releases/download/inference-hub-v0.7.0/inference-hub-0.7.0.tar.gz
-  headlamp/plugin/archive-checksum: sha256:ce6629b36e62145f8cabcbf7883a9f7b27c1a7143fd0dc547cffa7fcfa5ae3c3
+  headlamp/plugin/archive-url: https://github.com/batuhancikrikci/headlamp-plugins/releases/download/inference-hub-v0.7.1/inference-hub-0.7.1.tar.gz
+  headlamp/plugin/archive-checksum: sha256:6dc6922278184a797aaef4296a3d76aefe816477331c58a5197e8cc4a16de717
   headlamp/plugin/version-compat: '>=0.45.0'
   headlamp/plugin/distro-compat: in-cluster,web,desktop

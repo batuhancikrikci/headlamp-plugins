@@ -4,7 +4,7 @@ All notable changes to the Inference Hub plugin are documented here. The format 
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the plugin uses
 [semantic versioning](https://semver.org/).
 
-## [0.7.1] — unreleased
+## [0.7.1] — 2026-12-07
 
 ### Changed
 
