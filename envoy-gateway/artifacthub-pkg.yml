@@ -1,10 +1,10 @@
 # Artifact Hub metadata of the Envoy Gateway plugin. The release workflow updates version, createdAt,
 # archive-url and archive-checksum when a tag named envoy-gateway-v<version> is pushed.
-version: 0.1.3
+version: 0.1.4
 name: envoy-gateway
 displayName: Envoy Gateway
-createdAt: "2026-12-07T21:44:25Z"
-digest: "05cc1c0c30d40884b96236d98fff1c6f6adc31f2986e0c4655d0ac3dcecc31cb"
+createdAt: "2026-12-10T15:35:12Z"
+digest: "a91ce5e186e14eae74a3dbe2d0ccd12319f90e69b4d7355dc5e971e227c5029c"
 description: 'Headlamp plugin for managing Envoy Gateway (gateway.envoyproxy.io) resources: overview, relationships, guided forms and wizards'
 logoPath: docs/logo.png
 license: Apache-2.0
@@ -34,7 +34,7 @@ install: |
   ## Headlamp desktop
 
   Open the plugin catalog in Headlamp, search for "Envoy Gateway" and install it. Alternatively,
-  download `envoy-gateway-0.1.3.tar.gz` from the GitHub release and extract it into the Headlamp plugins
+  download `envoy-gateway-0.1.4.tar.gz` from the GitHub release and extract it into the Headlamp plugins
   directory (for example `~/.config/Headlamp/plugins/` on Linux), then reload Headlamp.
 
   ## Headlamp in-cluster
@@ -48,17 +48,13 @@ install: |
       plugins:
         - name: envoy-gateway
           source: https://artifacthub.io/packages/headlamp/batuhancikrikci-headlamp-plugins/envoy-gateway
-          version: 0.1.3
+          version: 0.1.4
   ```
 changes:
   - kind: fixed
-    description: "The cards of the SecurityPolicy and BackendTrafficPolicy wizards no longer show a grey overlay on hover: like the other cards, they show a highlighted border and background, and selected cards keep their border when a theme plugin that restyles outlined cards (such as Headlamp Plus) is installed."
-  - kind: fixed
-    description: "The cards of the overview have 12px corners in every theme, instead of following the theme's corner radius."
-  - kind: fixed
-    description: "The field cards of the CRD documentation show their border on hover again when a theme plugin that restyles outlined cards (such as Headlamp Plus) is installed."
+    description: "A long condition on a policy's details page ran over its reason and message: the condition column is narrow and the condition label did not wrap. The label now wraps inside its column."
 annotations:
-  headlamp/plugin/archive-url: https://github.com/batuhancikrikci/headlamp-plugins/releases/download/envoy-gateway-v0.1.3/envoy-gateway-0.1.3.tar.gz
-  headlamp/plugin/archive-checksum: sha256:56428e8f5f27de2eb8718a1ea370faa71b3286df217d742e36a30d2d7014d8d2
+  headlamp/plugin/archive-url: https://github.com/batuhancikrikci/headlamp-plugins/releases/download/envoy-gateway-v0.1.4/envoy-gateway-0.1.4.tar.gz
+  headlamp/plugin/archive-checksum: sha256:3fe7ab4ec6a949c2b8e395cb293c577658b9c4bc6d79350bac404f71e71720ec
   headlamp/plugin/version-compat: '>=0.45.0'
   headlamp/plugin/distro-compat: in-cluster,web,desktop
