@@ -1,10 +1,10 @@
 # Artifact Hub metadata of the Cilium plugin. The release workflow updates version, createdAt,
 # archive-url and archive-checksum when a tag named cilium-v<version> is pushed.
-version: 0.2.2
+version: 0.2.3
 name: cilium
 displayName: Cilium
-createdAt: "2026-12-07T21:45:13Z"
-digest: "e3d39e98d3f1739c4a00796ca62824da53c0220ae25724cd4b1f80b60a464f9b"
+createdAt: "2026-12-10T15:34:23Z"
+digest: "69b4be7bfc4c7396f63be68809e418b203dd8a41a36c097094a4bf1ab5f552a2"
 description: 'Headlamp plugin for operating Cilium: network policies, endpoints and identities, BGP, LB IPAM, egress gateway and Envoy configuration with guided forms and wizards'
 logoPath: docs/logo.png
 license: Apache-2.0
@@ -38,7 +38,7 @@ install: |
   ## Headlamp desktop
 
   Open the plugin catalog in Headlamp, search for "Cilium" and install it. Alternatively,
-  download `cilium-0.2.2.tar.gz` from the GitHub release and extract it into the Headlamp plugins
+  download `cilium-0.2.3.tar.gz` from the GitHub release and extract it into the Headlamp plugins
   directory (for example `~/.config/Headlamp/plugins/` on Linux), then reload Headlamp.
 
   ## Headlamp in-cluster
@@ -52,17 +52,13 @@ install: |
       plugins:
         - name: cilium
           source: https://artifacthub.io/packages/headlamp/batuhancikrikci-headlamp-plugins/cilium
-          version: 0.2.2
+          version: 0.2.3
   ```
 changes:
   - kind: fixed
-    description: "The policy visualization keeps the border of the selected endpoints and the colour bars of the peers when a theme plugin that restyles outlined cards (such as Headlamp Plus) is installed."
-  - kind: fixed
-    description: "The cards of the overview have 12px corners in every theme, instead of following the theme's corner radius."
-  - kind: fixed
-    description: "The field cards of the CRD documentation show their border on hover again when a theme plugin that restyles outlined cards (such as Headlamp Plus) is installed."
+    description: "A long condition on a details page ran over its reason and message: the condition column is narrow and the condition label did not wrap. The label now wraps inside its column."
 annotations:
-  headlamp/plugin/archive-url: https://github.com/batuhancikrikci/headlamp-plugins/releases/download/cilium-v0.2.2/cilium-0.2.2.tar.gz
-  headlamp/plugin/archive-checksum: sha256:53c806fc9bc0ea3771c8902e91b0a72c83f036ec810f425462bcea4850fd1232
+  headlamp/plugin/archive-url: https://github.com/batuhancikrikci/headlamp-plugins/releases/download/cilium-v0.2.3/cilium-0.2.3.tar.gz
+  headlamp/plugin/archive-checksum: sha256:9e0fa7965866fdc46ceb0ebff563025225c6b3ad68d4d678f3be125cbc78060b
   headlamp/plugin/version-compat: '>=0.45.0'
   headlamp/plugin/distro-compat: in-cluster,web,desktop
