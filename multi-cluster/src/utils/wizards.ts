@@ -113,25 +113,24 @@ export function importClusterResources(
 }
 
 /**
- * The feature gates of the klusterlet that `clusteradm join --feature-gates` accepts: the spoke
- * registration and work gates of open-cluster-management.io/api v1.4.0. clusteradm rejects names
- * it does not know, so older versions may refuse the newest ones.
+ * The klusterlet feature gates of the join command (`clusteradm join --feature-gates`), in the
+ * order they are written. AllAlpha and AllBeta turn on every alpha and beta gate; MultipleHubs is
+ * turned off explicitly.
  */
-export const JOIN_FEATURE_GATES = [
-  'ClusterClaim',
-  'AddonManagement',
-  'ClusterProperty',
-  'V1beta1CSRAPICompatibility',
-  'MultipleHubs',
-  'ExecutorValidatingCaches',
-  'RawFeedbackJsonString',
-  'ManifestWorkApplyLogs',
-  'ManifestWorkApplyMetrics',
+export const JOIN_FEATURE_GATES: ReadonlyArray<[gate: string, enabled: boolean]> = [
+  ['AddonManagement', true],
+  ['AllAlpha', true],
+  ['AllBeta', true],
+  ['ClusterClaim', true],
+  ['ExecutorValidatingCaches', true],
+  ['MultipleHubs', false],
+  ['RawFeedbackJsonString', true],
+  ['V1beta1CSRAPICompatibility', true],
 ];
 
 /**
  * `clusteradm join` command for the managed cluster (token from `clusteradm get token`), with
- * every klusterlet feature gate turned on.
+ * the feature gates of JOIN_FEATURE_GATES.
  */
 export function joinCommand(cluster: string, hubURL?: string, token?: string): string {
   return [
@@ -139,7 +138,7 @@ export function joinCommand(cluster: string, hubURL?: string, token?: string): s
     `  --hub-token ${token || '<token from "clusteradm get token" on the hub>'} \\`,
     `  --hub-apiserver ${hubURL || '<hub API server URL>'} \\`,
     `  --cluster-name ${cluster || '<cluster name>'} \\`,
-    `  --feature-gates=${JOIN_FEATURE_GATES.map(gate => `${gate}=true`).join(',')}`,
+    `  --feature-gates=${JOIN_FEATURE_GATES.map(([gate, on]) => `${gate}=${on}`).join(',')}`,
   ].join('\n');
 }
 

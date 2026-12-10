@@ -6,6 +6,14 @@ All notable changes to the Multicluster Hub plugin are documented here. The form
 
 ## [0.2.4] — unreleased
 
+### Changed
+
+- The join command of the import wizard sets the klusterlet feature gates
+  `AddonManagement=true,AllAlpha=true,AllBeta=true,ClusterClaim=true,ExecutorValidatingCaches=true,MultipleHubs=false,RawFeedbackJsonString=true,V1beta1CSRAPICompatibility=true`
+  instead of turning every gate on by name: AllAlpha and AllBeta turn on the alpha and beta
+  gates, and MultipleHubs is off. ClusterProperty, ManifestWorkApplyLogs and
+  ManifestWorkApplyMetrics are no longer named.
+
 ### Fixed
 
 - A long condition on a details page, such as `ManagedClusterConditionAvailable: Unknown`, ran

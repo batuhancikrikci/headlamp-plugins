@@ -126,9 +126,9 @@ describe('importClusterResources', () => {
     expect(joinCommand('c1', 'https://hub:6443')).toContain('--cluster-name c1');
     expect(joinCommand('c1')).toContain('<hub API server URL>');
     expect(joinCommand('c1').split('\n').pop()).toBe(
-      '  --feature-gates=ClusterClaim=true,AddonManagement=true,ClusterProperty=true,' +
-        'V1beta1CSRAPICompatibility=true,MultipleHubs=true,ExecutorValidatingCaches=true,' +
-        'RawFeedbackJsonString=true,ManifestWorkApplyLogs=true,ManifestWorkApplyMetrics=true'
+      '  --feature-gates=AddonManagement=true,AllAlpha=true,AllBeta=true,ClusterClaim=true,' +
+        'ExecutorValidatingCaches=true,MultipleHubs=false,RawFeedbackJsonString=true,' +
+        'V1beta1CSRAPICompatibility=true'
     );
   });
 });

@@ -89,7 +89,7 @@ are YAML only.
 
 **Wizards** (each ends with a review step showing the generated YAML):
 
-1. _Import a cluster_ — ManagedCluster (accepted), cluster set, add-ons, and a ready-to-run `clusteradm join` with a new one-hour token, the hub API server address and every klusterlet feature gate turned on (`--feature-gates`, the gates of clusteradm v1.4)
+1. _Import a cluster_ — ManagedCluster (accepted), cluster set, add-ons, and a ready-to-run `clusteradm join` with a new one-hour token, the hub API server address and the klusterlet feature gates (`--feature-gates`: AddonManagement, AllAlpha, AllBeta, ClusterClaim, ExecutorValidatingCaches, RawFeedbackJsonString and V1beta1CSRAPICompatibility on, MultipleHubs off)
    command; then the cluster page shows the agent's CSR with an Approve button.
 2. _Create a placement_ — namespace, cluster sets (creates missing bindings), label / claim /
    CEL predicates, prioritizers, tolerations, spread, preview of matching clusters.
@@ -396,7 +396,7 @@ YAML ile düzenlenir.
 
 **Sihirbazlar** (her biri üretilen YAML'i gösteren bir inceleme adımıyla biter):
 
-1. _Import a cluster_ — ManagedCluster (kabul edilmiş), cluster set, eklentiler ve yeni bir saatlik token, hub API sunucu adresi ve klusterlet'in bütün feature gate'leri açık (`--feature-gates`, clusteradm v1.4'ün gate'leri) doğrudan çalıştırılabilir bir `clusteradm join`
+1. _Import a cluster_ — ManagedCluster (kabul edilmiş), cluster set, eklentiler ve yeni bir saatlik token, hub API sunucu adresi ve klusterlet feature gate'leri (`--feature-gates`: AddonManagement, AllAlpha, AllBeta, ClusterClaim, ExecutorValidatingCaches, RawFeedbackJsonString ve V1beta1CSRAPICompatibility açık, MultipleHubs kapalı) ile doğrudan çalıştırılabilir bir `clusteradm join`
    komutu; ardından küme sayfası agent'ın CSR'ını bir Approve düğmesiyle gösterir.
 2. _Create a placement_ — namespace, cluster set'ler (eksik binding'leri oluşturur), etiket / claim /
    CEL koşulları, önceliklendiriciler, toleration'lar, dağılım, eşleşen kümelerin önizlemesi.
