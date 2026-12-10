@@ -4,6 +4,14 @@ All notable changes to the Multicluster Hub plugin are documented here. The form
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the plugin uses
 [semantic versioning](https://semver.org/).
 
+## [0.2.4] — unreleased
+
+### Fixed
+
+- A long condition on a details page, such as `ManagedClusterConditionAvailable: Unknown`, ran
+  over its reason and message: the condition column is narrow and the condition label did not
+  wrap. The label now wraps inside its column, also for the conditions of an ApplicationSet.
+
 ## [0.2.3] — 2026-12-07
 
 ### Fixed

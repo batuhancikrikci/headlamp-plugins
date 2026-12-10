@@ -633,6 +633,7 @@ export function ApplicationSetDetail() {
                                   : 'unknown'
                               }
                               label={`${c.type}: ${c.status}`}
+                              wrap
                             />
                           ),
                           value: c.message || c.reason || '-',

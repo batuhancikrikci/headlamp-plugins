@@ -30,16 +30,29 @@ const HEALTH_TO_STATUS: Record<Health, 'success' | 'warning' | 'error' | ''> = {
 };
 
 /** Status label colored by health, with an optional explanation on hover. */
+/**
+ * Lets a status label wrap inside its cell. Headlamp's label does not wrap, so a long condition
+ * in the narrow name column of a NameValueTable ran over the text next to it.
+ */
+export const WRAP_LABEL_SX = { whiteSpace: 'normal', overflowWrap: 'anywhere', maxWidth: '100%' };
+
 export function HealthLabel({
   health,
   label,
   tooltip,
+  wrap,
 }: {
   health: Health;
   label: React.ReactNode;
   tooltip?: string;
+  /** Wrap long labels, for narrow cells such as the name column of a NameValueTable. */
+  wrap?: boolean;
 }) {
-  const content = <StatusLabel status={HEALTH_TO_STATUS[health]}>{label}</StatusLabel>;
+  const content = (
+    <StatusLabel status={HEALTH_TO_STATUS[health]} sx={wrap ? WRAP_LABEL_SX : undefined}>
+      {label}
+    </StatusLabel>
+  );
   if (!tooltip) return content;
   return (
     <Tooltip title={tooltip}>
@@ -65,6 +78,7 @@ export function ConditionsTable({ conditions }: { conditions?: Condition[] }) {
           <HealthLabel
             health={conditionHealth(c, conditionPolarity(c.type))}
             label={`${c.type}: ${c.status}`}
+            wrap
           />
         ),
         value: (
