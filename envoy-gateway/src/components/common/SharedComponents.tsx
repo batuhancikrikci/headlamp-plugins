@@ -32,15 +32,30 @@ const HEALTH_TO_STATUS: Record<Health, 'success' | 'warning' | 'error' | ''> = {
   unknown: '',
 };
 
+/**
+ * Lets a status label wrap inside its cell. Headlamp's label does not wrap, so a long condition
+ * in the narrow name column of a NameValueTable ran over the text next to it.
+ */
+export const WRAP_LABEL_SX = { whiteSpace: 'normal', overflowWrap: 'anywhere', maxWidth: '100%' };
+
 /** Renders a status label for a single condition. */
-export function StatusChip({ condition }: { condition: PolicyCondition }) {
+export function StatusChip({
+  condition,
+  wrap,
+}: {
+  condition: PolicyCondition;
+  /** Wrap long labels, for narrow cells such as the name column of a NameValueTable. */
+  wrap?: boolean;
+}) {
   const health = conditionHealth(condition);
   const label =
     condition.status === 'True' ? condition.type : `${condition.type}: ${condition.status}`;
   return (
     <Tooltip title={[condition.reason, condition.message].filter(Boolean).join(' — ')}>
       <span>
-        <StatusLabel status={HEALTH_TO_STATUS[health]}>{label}</StatusLabel>
+        <StatusLabel status={HEALTH_TO_STATUS[health]} sx={wrap ? WRAP_LABEL_SX : undefined}>
+          {label}
+        </StatusLabel>
       </span>
     </Tooltip>
   );
@@ -108,7 +123,7 @@ export function ConditionsTable({ conditions }: { conditions?: PolicyCondition[]
   return (
     <NameValueTable
       rows={conditions.map(c => ({
-        name: <StatusChip condition={c} />,
+        name: <StatusChip condition={c} wrap />,
         value: (
           <Box>
             {c.reason && (
