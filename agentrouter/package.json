@@ -1,6 +1,6 @@
 {
   "name": "agentrouter",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Headlamp plugin for Envoy AI Gateway (Agent Router) — manage AIGatewayRoute, AIServiceBackend, BackendSecurityPolicy, MCPRoute, QuotaPolicy, and GatewayConfig CRDs",
   "keywords": [
     "headlamp",

@@ -68,12 +68,21 @@ export function formatRelativeTime(isoString: string): string {
  * - 'False' → error (red)
  * - 'Unknown' → warning (orange)
  */
+/**
+ * Lets a status label wrap inside its cell. Headlamp's label does not wrap, so a long condition
+ * in the narrow name column of a NameValueTable ran over the text next to it.
+ */
+export const WRAP_LABEL_SX = { whiteSpace: 'normal', overflowWrap: 'anywhere', maxWidth: '100%' };
+
 export function StatusChip({
   type,
   statusValue,
+  wrap,
 }: {
   type: string;
   statusValue: 'True' | 'False' | 'Unknown' | string;
+  /** Wrap long labels, for narrow cells such as the name column of a NameValueTable. */
+  wrap?: boolean;
 }) {
   let status: 'success' | 'warning' | 'error' | '' = '';
   if (statusValue === 'True') status = 'success';
@@ -81,7 +90,7 @@ export function StatusChip({
   else if (statusValue === 'Unknown') status = 'warning';
 
   return (
-    <StatusLabel status={status}>
+    <StatusLabel status={status} sx={wrap ? WRAP_LABEL_SX : undefined}>
       {type}: {statusValue}
     </StatusLabel>
   );
@@ -122,7 +131,7 @@ export function ConditionsTable({ conditions }: { conditions?: Condition[] }) {
       rows={conditions.map(c => ({
         name: (
           <Box>
-            <StatusChip type={c.type} statusValue={c.status} />
+            <StatusChip type={c.type} statusValue={c.status} wrap />
           </Box>
         ),
         value: (
