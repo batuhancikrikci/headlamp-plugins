@@ -1,10 +1,10 @@
 # Artifact Hub metadata of the Multicluster Hub plugin. The release workflow updates version, createdAt,
 # archive-url and archive-checksum when a tag named multi-cluster-v<version> is pushed.
-version: 0.2.3
+version: 0.2.4
 name: multi-cluster
 displayName: Multicluster Hub
-createdAt: "2026-12-07T21:45:25Z"
-digest: "5b43e92afb3f8191f919ef3e50ff3c35dce446b9811f3ff7f99e42ddf17c922f"
+createdAt: "2026-12-10T15:34:29Z"
+digest: "35a3e272aac4ce0cf6f5406ad6ef0aa16512b2c503a0b0af50045235c83ce9da"
 description: 'Multicluster Hub: Headlamp plugin for managing Open Cluster Management (OCM) hubs — clusters, cluster sets, placements, ManifestWorks, add-ons, application subscriptions and GitOps, with guided forms and wizards'
 logoPath: docs/logo.png
 license: Apache-2.0
@@ -34,7 +34,7 @@ install: |
   ## Headlamp desktop
 
   Open the plugin catalog in Headlamp, search for "Multicluster Hub" and install it. Alternatively,
-  download `multi-cluster-0.2.3.tar.gz` from the GitHub release and extract it into the Headlamp plugins
+  download `multi-cluster-0.2.4.tar.gz` from the GitHub release and extract it into the Headlamp plugins
   directory (for example `~/.config/Headlamp/plugins/` on Linux), then reload Headlamp.
 
   ## Headlamp in-cluster
@@ -48,19 +48,15 @@ install: |
       plugins:
         - name: multi-cluster
           source: https://artifacthub.io/packages/headlamp/batuhancikrikci-headlamp-plugins/multi-cluster
-          version: 0.2.3
+          version: 0.2.4
   ```
 changes:
+  - kind: changed
+    description: "The join command of the import wizard sets the klusterlet feature gates `AddonManagement=true,AllAlpha=true,AllBeta=true,ClusterClaim=true,ExecutorValidatingCaches=true,MultipleHubs=false,RawFeedbackJsonString=true,V1beta1CSRAPICompatibility=true` instead of turning every gate on by name: AllAlpha and AllBeta turn on the alpha and beta gates, and MultipleHubs is off. ClusterProperty, ManifestWorkApplyLogs and ManifestWorkApplyMetrics are no longer named."
   - kind: fixed
-    description: "The join command of the import wizard takes the hub API server address only from the server in the hub's `kube-public/cluster-info` ConfigMap, exactly as it is written there. Without it the command keeps the `<hub API server URL>` placeholder. It used to take the address Headlamp connects to, which, with Headlamp running inside the hub, is the in-cluster service IP that managed clusters cannot reach."
-  - kind: fixed
-    description: "The guided action cards of the overview also highlight their background on hover, and the titles of the inventory cards, which open the section, highlight on hover and keyboard focus."
-  - kind: fixed
-    description: "The cards of the overview have 12px corners in every theme, instead of following the theme's corner radius."
-  - kind: fixed
-    description: "The field cards of the CRD documentation show their border on hover again when a theme plugin that restyles outlined cards (such as Headlamp Plus) is installed."
+    description: "A long condition on a details page, such as `ManagedClusterConditionAvailable: Unknown`, ran over its reason and message: the condition column is narrow and the condition label did not wrap. The label now wraps inside its column, also for the conditions of an ApplicationSet."
 annotations:
-  headlamp/plugin/archive-url: https://github.com/batuhancikrikci/headlamp-plugins/releases/download/multi-cluster-v0.2.3/multi-cluster-0.2.3.tar.gz
-  headlamp/plugin/archive-checksum: sha256:25195776f946577357792cb5991d6b242dc5d20213f8c2776579fd6274602a66
+  headlamp/plugin/archive-url: https://github.com/batuhancikrikci/headlamp-plugins/releases/download/multi-cluster-v0.2.4/multi-cluster-0.2.4.tar.gz
+  headlamp/plugin/archive-checksum: sha256:5178933e5b9e3f65be22d1b8fb4aaab66156f04644a6ba2e0d67222a00611ce2
   headlamp/plugin/version-compat: '>=0.45.0'
   headlamp/plugin/distro-compat: in-cluster,web,desktop
