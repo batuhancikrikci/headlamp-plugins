@@ -426,8 +426,10 @@ function SilenceForm({
               fullWidth
               size="small"
               required
+              // Starts one line high like Creator next to it, so both fields line up; it grows
+              // as the comment gets longer.
               multiline
-              minRows={2}
+              maxRows={4}
               value={comment}
               onChange={e => setComment(e.target.value)}
               error={showErrors && !comment.trim()}

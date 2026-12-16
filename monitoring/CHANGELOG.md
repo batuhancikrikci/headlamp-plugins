@@ -4,6 +4,14 @@ All notable changes to the Monitoring plugin are documented here. The format fol
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the plugin uses
 [semantic versioning](https://semver.org/).
 
+## [0.5.2] — unreleased
+
+### Fixed
+
+- The Creator and Comment fields of the silence dialog line up: Comment started two lines high
+  next to the one-line Creator field. It now starts one line high and grows up to four lines as
+  the comment gets longer.
+
 ## [0.5.1] — 2026-12-07
 
 ### Fixed
