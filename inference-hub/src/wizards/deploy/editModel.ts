@@ -10,10 +10,14 @@
 import { ContainerSpec, EndpointKind, STOP_ANNOTATION } from '../../resources/endpoint';
 import { KubeJson } from '../../resources/types';
 import { shellJoin, shellWords } from '../../utils/args';
+import { decodeLoadQuery } from '../../utils/sweep';
 import {
+  AUTOSCALER_KEYS,
   defaultForm,
   DeployForm,
+  describeAutoscaler,
   IsvcDeploymentMode,
+  loadTrigger,
   prefillSpec,
   routerFor,
   RoutingMode,
@@ -118,6 +122,12 @@ function llmSource(obj: KubeJson, catalog: CatalogRef[]): EditSource {
       minReplicas: spec.scaling.minReplicas ?? 1,
       maxReplicas: spec.scaling.maxReplicas ?? Math.max(1, spec.scaling.minReplicas ?? 1),
     });
+    Object.assign(form, autoscalerFields(spec.scaling, obj));
+    if (!spec.scaling.keda && !spec.scaling.wva) {
+      notes.push(
+        'spec.scaling has neither KEDA triggers nor the workload variant autoscaler, so KServe does not scale this endpoint; pick an autoscaler below.'
+      );
+    }
   } else {
     form.replicas = spec.replicas ?? 1;
   }
@@ -164,7 +174,50 @@ function llmSource(obj: KubeJson, catalog: CatalogRef[]): EditSource {
   if (spec.kvCacheOffloading) notes.push('KV cache offloading settings are kept.');
   if (spec.model?.lora) notes.push('LoRA adapter settings are kept.');
   if (spec.scaling?.wva) notes.push('Workload variant autoscaler settings are kept.');
+  if (form.customScaling) notes.push('The KEDA triggers of spec.scaling.keda are kept.');
   return { form, notes };
+}
+
+/** Autoscaler fields of the form from spec.scaling of a live LLMInferenceService. */
+function autoscalerFields(scaling: Json, obj: KubeJson): Partial<DeployForm> {
+  if (scaling.wva) {
+    return { scalingActuator: 'wva', wvaActuator: scaling.wva.keda ? 'keda' : 'hpa' };
+  }
+  const triggers = (scaling.keda?.triggers || []) as Json[];
+  if (!triggers.length) return { scalingActuator: 'keda' };
+  const [trigger] = triggers;
+  const ours =
+    triggers.length === 1 &&
+    trigger.type === 'prometheus' &&
+    trigger.metadata?.query === decodeLoadQuery(obj.metadata.namespace || '', obj.metadata.name) &&
+    Number.isInteger(Number(trigger.metadata?.threshold));
+  return ours
+    ? {
+        scalingActuator: 'keda',
+        kedaPrometheus: trigger.metadata.serverAddress || '',
+        kedaTarget: Number(trigger.metadata.threshold),
+      }
+    : { scalingActuator: 'keda', customScaling: true };
+}
+
+/**
+ * Writes the autoscaler of the form into spec.scaling. Settings of the backend the form does not
+ * show (KEDA polling, fallback, WVA cost, ...) are kept; switching backend drops the other one.
+ */
+function applyAutoscaler(scaling: Json, form: DeployForm) {
+  if (form.scalingActuator === 'wva') {
+    delete scaling.keda;
+    const wva = { ...asObject(scaling.wva) };
+    const other = form.wvaActuator === 'keda' ? 'hpa' : 'keda';
+    delete wva[other];
+    wva[form.wvaActuator] = wva[form.wvaActuator] || {};
+    scaling.wva = wva;
+    return;
+  }
+  delete scaling.wva;
+  // Custom triggers stay; without a Prometheus address there is no trigger to write yet.
+  if (form.customScaling || !form.kedaPrometheus.trim()) return;
+  scaling.keda = { ...asObject(scaling.keda), triggers: [loadTrigger(form)] };
 }
 
 /** Served model name and other args of an InferenceService model. */
@@ -369,7 +422,17 @@ function applyLlm(spec: Json, original: DeployForm, form: DeployForm) {
       form.profiles.map(name => ({ name }))
     );
   }
-  if (changed(original, form, 'autoscale', 'replicas', 'minReplicas', 'maxReplicas')) {
+  if (
+    changed(
+      original,
+      form,
+      'autoscale',
+      'replicas',
+      'minReplicas',
+      'maxReplicas',
+      ...AUTOSCALER_KEYS
+    )
+  ) {
     // spec.replicas and spec.scaling are mutually exclusive.
     if (form.autoscale) {
       delete spec.replicas;
@@ -378,6 +441,9 @@ function applyLlm(spec: Json, original: DeployForm, form: DeployForm) {
         minReplicas: form.minReplicas,
         maxReplicas: form.maxReplicas,
       };
+      if (changed(original, form, 'autoscale', ...AUTOSCALER_KEYS)) {
+        applyAutoscaler(spec.scaling, form);
+      }
     } else {
       delete spec.scaling;
       spec.replicas = form.replicas;
@@ -495,13 +561,18 @@ const CHANGE_LABELS: Array<[FormKey[], string, (f: DeployForm) => string]> = [
     'Replicas',
     f => (f.autoscale ? `${f.minReplicas} – ${f.maxReplicas} (autoscaling)` : String(f.replicas)),
   ],
+  [
+    ['autoscale', ...AUTOSCALER_KEYS],
+    'Autoscaler',
+    f => (f.autoscale && f.mode === 'llm' ? describeAutoscaler(f) : ''),
+  ],
 ];
 
 /** The changes of the form, in words, for the review step. */
 export function formChanges(original: DeployForm, form: DeployForm): FormChange[] {
-  return CHANGE_LABELS.filter(([keys]) => changed(original, form, ...keys)).map(
-    ([, label, value]) => ({ label, from: value(original) || '—', to: value(form) || '—' })
-  );
+  return CHANGE_LABELS.filter(([keys]) => changed(original, form, ...keys))
+    .map(([, label, value]) => ({ label, from: value(original) || '—', to: value(form) || '—' }))
+    .filter(change => change.from !== change.to);
 }
 
 /** Changes that make KServe replace the model server pods. */

@@ -83,6 +83,15 @@ export function inClusterPrometheus(endpoint?: { kind: 'proxy' | 'url'; base: st
 }
 
 /**
+ * PromQL of the concurrent requests (running plus waiting) of the decode pods of an
+ * LLMInferenceService: the load a KEDA trigger keeps near a target per replica.
+ */
+export function decodeLoadQuery(namespace: string, name: string): string {
+  const pods = `namespace="${namespace}",pod=~"${name}-kserve-.*",pod!~"${name}-kserve-prefill-.*"`;
+  return `sum(vllm:num_requests_running{${pods}}) + sum(vllm:num_requests_waiting{${pods}})`;
+}
+
+/**
  * The scaling part of the endpoint spec that keeps each replica near `perReplica` concurrent
  * requests: for an LLMInferenceService a KEDA Prometheus trigger on the running and waiting
  * requests of its decode pods (spec.scaling.keda, KServe 0.21+), for an InferenceService the
@@ -106,7 +115,6 @@ export function scalingSpec(
       },
     };
   }
-  const pods = `namespace="${endpoint.namespace}",pod=~"${endpoint.name}-kserve-.*",pod!~"${endpoint.name}-kserve-prefill-.*"`;
   return {
     scaling: {
       minReplicas,
@@ -117,7 +125,7 @@ export function scalingSpec(
             type: 'prometheus',
             metadata: {
               serverAddress: prometheusUrl,
-              query: `sum(vllm:num_requests_running{${pods}}) + sum(vllm:num_requests_waiting{${pods}})`,
+              query: decodeLoadQuery(endpoint.namespace, endpoint.name),
               threshold: String(advice.perReplica),
             },
           },

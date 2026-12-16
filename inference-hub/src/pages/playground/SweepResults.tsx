@@ -169,7 +169,7 @@ export function SweepResults({
                           slug as EndpointSlug,
                           namespace,
                           name
-                        )}?scaleMin=1&scaleMax=${maxReplicas}`
+                        )}?scaleMin=1&scaleMax=${maxReplicas}&scaleTarget=${advice.perReplica}`
                       )
                     }
                   >

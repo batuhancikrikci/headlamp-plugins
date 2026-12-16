@@ -168,17 +168,53 @@ describe('formFromEndpoint', () => {
     const spec = live.spec as Record<string, any>;
     delete spec.replicas;
     spec.scaling = { minReplicas: 0, maxReplicas: 4 };
-    expect(formFromEndpoint(live, 'LLMInferenceService').form).toMatchObject({
+    const source = formFromEndpoint(live, 'LLMInferenceService');
+    expect(source.form).toMatchObject({
       autoscale: true,
       minReplicas: 0,
       maxReplicas: 4,
+      scalingActuator: 'keda',
+      customScaling: false,
     });
+    expect(source.notes.join(' ')).toMatch(/KServe does not scale this endpoint/);
     const isvc = liveIsvc();
     (isvc.spec as Record<string, any>).predictor.maxReplicas = 3;
     expect(formFromEndpoint(isvc, 'InferenceService').form).toMatchObject({
       autoscale: true,
       minReplicas: 1,
       maxReplicas: 3,
+    });
+  });
+
+  it('reads the autoscaler of an LLMInferenceService', () => {
+    const live = liveLlm();
+    const spec = live.spec as Record<string, any>;
+    delete spec.replicas;
+    const scaled = edited(live, {
+      autoscale: true,
+      maxReplicas: 4,
+      kedaPrometheus: 'http://prom:9090',
+      kedaTarget: 9,
+    });
+    expect(formFromEndpoint(scaled, 'LLMInferenceService').form).toMatchObject({
+      scalingActuator: 'keda',
+      kedaPrometheus: 'http://prom:9090',
+      kedaTarget: 9,
+      customScaling: false,
+    });
+
+    spec.scaling = {
+      maxReplicas: 4,
+      keda: { triggers: [{ type: 'cpu', metadata: { value: '80' } }] },
+    };
+    const custom = formFromEndpoint(live, 'LLMInferenceService');
+    expect(custom.form).toMatchObject({ scalingActuator: 'keda', customScaling: true });
+    expect(custom.notes).toContain('The KEDA triggers of spec.scaling.keda are kept.');
+
+    spec.scaling = { maxReplicas: 4, wva: { variantCost: '5', keda: {} } };
+    expect(formFromEndpoint(live, 'LLMInferenceService').form).toMatchObject({
+      scalingActuator: 'wva',
+      wvaActuator: 'keda',
     });
   });
 
@@ -233,8 +269,19 @@ describe('applyFormToEndpoint', () => {
   });
 
   it('switches between fixed replicas and autoscaling', () => {
-    const scaled = edited(liveLlm(), { autoscale: true, minReplicas: 1, maxReplicas: 4 });
-    expect(scaled.spec).toMatchObject({ scaling: { minReplicas: 1, maxReplicas: 4 } });
+    const scaled = edited(liveLlm(), {
+      autoscale: true,
+      minReplicas: 1,
+      maxReplicas: 4,
+      kedaPrometheus: 'http://prom:9090',
+    });
+    expect(scaled.spec).toMatchObject({
+      scaling: {
+        minReplicas: 1,
+        maxReplicas: 4,
+        keda: { triggers: [{ type: 'prometheus', metadata: { threshold: '16' } }] },
+      },
+    });
     expect((scaled.spec as Record<string, any>).replicas).toBeUndefined();
 
     const isvc = edited(liveIsvc(), { autoscale: true, minReplicas: 1, maxReplicas: 5 });
@@ -242,6 +289,33 @@ describe('applyFormToEndpoint', () => {
       minReplicas: 1,
       maxReplicas: 5,
     });
+  });
+
+  it('keeps the autoscaler settings the form does not show', () => {
+    const live = liveLlm();
+    const spec = live.spec as Record<string, any>;
+    delete spec.replicas;
+    spec.scaling = {
+      minReplicas: 1,
+      maxReplicas: 4,
+      keda: { pollingInterval: 15, triggers: [{ type: 'cpu', metadata: { value: '80' } }] },
+    };
+    // Custom triggers stay when only the range changes.
+    const range = edited(live, { maxReplicas: 6 }).spec as Record<string, any>;
+    expect(range.scaling).toEqual({ ...spec.scaling, maxReplicas: 6 });
+    // Replacing them keeps the other KEDA settings.
+    const replaced = edited(live, { customScaling: false, kedaPrometheus: 'http://prom:9090' })
+      .spec as Record<string, any>;
+    expect(replaced.scaling.keda.pollingInterval).toBe(15);
+    expect(replaced.scaling.keda.triggers).toHaveLength(1);
+    expect(replaced.scaling.keda.triggers[0].type).toBe('prometheus');
+    // Switching to the workload variant autoscaler drops the KEDA triggers.
+    const wva = edited(live, { scalingActuator: 'wva' }).spec as Record<string, any>;
+    expect(wva.scaling).toEqual({ minReplicas: 1, maxReplicas: 4, wva: { hpa: {} } });
+
+    spec.scaling = { minReplicas: 1, maxReplicas: 4, wva: { variantCost: '5', hpa: {} } };
+    const actuator = edited(live, { wvaActuator: 'keda' }).spec as Record<string, any>;
+    expect(actuator.scaling.wva).toEqual({ variantCost: '5', keda: {} });
   });
 
   it('changes the GPUs, tensor parallelism and resources, keeping other limits', () => {

@@ -2,10 +2,12 @@
  * Deploy Model wizard: form state, validation and generation of the Kubernetes objects.
  * Everything here is pure so it can be unit tested.
  */
+import { ScalingActuator } from '../../resources/kserveFeatures';
 import { KubeJson } from '../../resources/types';
 import { shellWords } from '../../utils/args';
 import { uriScheme } from '../../utils/modelInfo';
 import { parseQuantity } from '../../utils/quantity';
+import { decodeLoadQuery } from '../../utils/sweep';
 
 export type DeployMode = 'llm' | 'isvc';
 /** LLMInferenceService routing: llm-d scheduler, plain HTTPRoute, or in-cluster service only. */
@@ -57,6 +59,16 @@ export interface DeployForm {
   replicas: number;
   minReplicas: number;
   maxReplicas: number;
+  /** LLMInferenceService autoscaling backend: KEDA triggers or the workload variant autoscaler. */
+  scalingActuator: ScalingActuator;
+  /** In-cluster Prometheus address the KEDA trigger queries. */
+  kedaPrometheus: string;
+  /** Concurrent requests (running plus waiting) per replica the KEDA trigger keeps. */
+  kedaTarget: number;
+  /** Actuator of the workload variant autoscaler. */
+  wvaActuator: 'hpa' | 'keda';
+  /** The endpoint has KEDA triggers the wizard did not write; they are kept. */
+  customScaling: boolean;
 }
 
 export function defaultForm(namespace: string): DeployForm {
@@ -91,8 +103,22 @@ export function defaultForm(namespace: string): DeployForm {
     replicas: 1,
     minReplicas: 1,
     maxReplicas: 3,
+    scalingActuator: 'keda',
+    kedaPrometheus: '',
+    kedaTarget: 16,
+    wvaActuator: 'hpa',
+    customScaling: false,
   };
 }
+
+/** Form fields of the LLMInferenceService autoscaler (besides the replica range). */
+export const AUTOSCALER_KEYS = [
+  'scalingActuator',
+  'kedaPrometheus',
+  'kedaTarget',
+  'wvaActuator',
+  'customScaling',
+] as const;
 
 export const STEPS = ['source', 'serving', 'resources', 'scaling', 'review'] as const;
 export type StepId = (typeof STEPS)[number];
@@ -201,10 +227,19 @@ export function validateStep(step: StepId, form: DeployForm, original?: DeployFo
   }
   if (step === 'scaling' || step === 'review') {
     if (form.autoscale) {
-      if (!Number.isInteger(form.minReplicas) || form.minReplicas < 0)
-        e.minReplicas = 'Minimum must be 0 or more.';
+      // spec.scaling.minReplicas of an LLMInferenceService is at least 1.
+      const floor = form.mode === 'llm' ? 1 : 0;
+      if (!Number.isInteger(form.minReplicas) || form.minReplicas < floor)
+        e.minReplicas = floor ? 'Minimum must be at least 1.' : 'Minimum must be 0 or more.';
       if (!Number.isInteger(form.maxReplicas) || form.maxReplicas < Math.max(1, form.minReplicas)) {
         e.maxReplicas = 'Maximum must be at least the minimum (and at least 1).';
+      }
+      if (form.mode === 'llm' && form.scalingActuator === 'keda' && !form.customScaling) {
+        if (!/^https?:\/\/\S+$/.test(form.kedaPrometheus.trim()))
+          e.kedaPrometheus =
+            'Enter the in-cluster Prometheus URL, e.g. http://prometheus.monitoring.svc:9090.';
+        if (!Number.isInteger(form.kedaTarget) || form.kedaTarget < 1)
+          e.kedaTarget = 'Enter 1 or more requests per replica.';
       }
     } else if (!Number.isInteger(form.replicas) || form.replicas < 1) {
       e.replicas = 'Replicas must be at least 1.';
@@ -265,6 +300,39 @@ export function routerFor(form: DeployForm) {
   }
 }
 
+/** KEDA trigger that keeps the concurrent requests per decode replica near the target. */
+export function loadTrigger(form: DeployForm) {
+  return {
+    type: 'prometheus',
+    metadata: {
+      serverAddress: form.kedaPrometheus.trim(),
+      query: decodeLoadQuery(form.namespace, form.name),
+      threshold: String(form.kedaTarget),
+    },
+  };
+}
+
+/**
+ * spec.scaling of an LLMInferenceService. KServe only scales with a backend: direct KEDA
+ * triggers (0.21 and later) or the workload variant autoscaler (0.20 and 0.21; 0.20 requires it).
+ */
+export function llmScaling(form: DeployForm): Record<string, unknown> {
+  const range = { minReplicas: form.minReplicas, maxReplicas: form.maxReplicas };
+  return form.scalingActuator === 'wva'
+    ? { ...range, wva: { [form.wvaActuator]: {} } }
+    : { ...range, keda: { triggers: [loadTrigger(form)] } };
+}
+
+/** The autoscaler in words, for summaries. */
+export function describeAutoscaler(form: DeployForm): string {
+  if (form.scalingActuator === 'wva') {
+    return `Workload variant autoscaler (${form.wvaActuator === 'keda' ? 'KEDA' : 'HPA'})`;
+  }
+  return form.customScaling
+    ? 'KEDA (custom triggers)'
+    : `KEDA, ${form.kedaTarget} concurrent request(s) per replica`;
+}
+
 /** Pod settings shared by the decode and prefill templates. */
 export function podExtras(form: DeployForm) {
   return {
@@ -288,9 +356,7 @@ export function buildLLMInferenceService(form: DeployForm, apiVersion: string): 
     model: { uri: form.uri.trim(), name: form.servedModelName.trim() },
     ...(form.profiles.length ? { baseRefs: form.profiles.map(name => ({ name })) } : {}),
     // spec.replicas and spec.scaling are mutually exclusive.
-    ...(form.autoscale
-      ? { scaling: { minReplicas: form.minReplicas, maxReplicas: form.maxReplicas } }
-      : { replicas: form.replicas }),
+    ...(form.autoscale ? { scaling: llmScaling(form) } : { replicas: form.replicas }),
     ...(form.gpus > 1 ? { parallelism: { tensor: form.gpus } } : {}),
     ...(r ? { router: r } : {}),
     template: { ...podExtras(form), containers: [llmContainer(form)] },

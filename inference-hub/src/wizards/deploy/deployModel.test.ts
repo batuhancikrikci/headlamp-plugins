@@ -121,11 +121,63 @@ describe('LLMInferenceService generation', () => {
     });
   });
 
-  it('uses scaling instead of replicas when autoscaling (mutually exclusive)', () => {
-    const [llm] = buildObjects(form({ autoscale: true, minReplicas: 1, maxReplicas: 4 }), V);
+  it('uses scaling with a KEDA trigger instead of replicas when autoscaling', () => {
+    const [llm] = buildObjects(
+      form({
+        autoscale: true,
+        minReplicas: 1,
+        maxReplicas: 4,
+        kedaPrometheus: ' http://prometheus.monitoring.svc:9090 ',
+        kedaTarget: 12,
+      }),
+      V
+    );
     const spec = llm.spec as Record<string, unknown>;
-    expect(spec.scaling).toEqual({ minReplicas: 1, maxReplicas: 4 });
+    const pods =
+      'namespace="ai",pod=~"qwen2-5-7b-instruct-kserve-.*",pod!~"qwen2-5-7b-instruct-kserve-prefill-.*"';
+    expect(spec.scaling).toEqual({
+      minReplicas: 1,
+      maxReplicas: 4,
+      keda: {
+        triggers: [
+          {
+            type: 'prometheus',
+            metadata: {
+              serverAddress: 'http://prometheus.monitoring.svc:9090',
+              query: `sum(vllm:num_requests_running{${pods}}) + sum(vllm:num_requests_waiting{${pods}})`,
+              threshold: '12',
+            },
+          },
+        ],
+      },
+    });
     expect(spec).not.toHaveProperty('replicas');
+  });
+
+  it('uses the workload variant autoscaler when picked', () => {
+    const [llm] = buildObjects(
+      form({ autoscale: true, maxReplicas: 4, scalingActuator: 'wva', wvaActuator: 'keda' }),
+      V
+    );
+    expect((llm.spec as Record<string, unknown>).scaling).toEqual({
+      minReplicas: 1,
+      maxReplicas: 4,
+      wva: { keda: {} },
+    });
+  });
+
+  it('validates the autoscaler of an LLMInferenceService', () => {
+    const auto = { autoscale: true, minReplicas: 1, maxReplicas: 3 };
+    expect(validateStep('scaling', form(auto))).toHaveProperty('kedaPrometheus');
+    expect(
+      validateStep('scaling', form({ ...auto, kedaPrometheus: 'http://p:9090', kedaTarget: 0 }))
+    ).toEqual({ kedaTarget: expect.any(String) });
+    expect(
+      validateStep('scaling', form({ ...auto, kedaPrometheus: 'http://p:9090', minReplicas: 0 }))
+    ).toEqual({ minReplicas: 'Minimum must be at least 1.' });
+    expect(validateStep('scaling', form({ ...auto, scalingActuator: 'wva' }))).toEqual({});
+    expect(validateStep('scaling', form({ ...auto, customScaling: true }))).toEqual({});
+    expect(validateStep('scaling', form({ ...auto, mode: 'isvc', minReplicas: 0 }))).toEqual({});
   });
 
   it('adds prefill, gateway refs, node selector and service account', () => {

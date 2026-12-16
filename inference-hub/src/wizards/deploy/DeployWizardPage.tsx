@@ -13,6 +13,7 @@ import { DiscoveryGate } from '../../components/common/DiscoveryGate';
 import { MultiYamlEditor } from '../../components/common/MultiYamlEditor';
 import { useCan } from '../../hooks/useCan';
 import { useDefaultNamespace } from '../../hooks/useEndpoints';
+import { useKServeFeatures } from '../../hooks/useKServeFeatures';
 import { useLivePath, useResourceList } from '../../hooks/useLive';
 import { RESOURCES } from '../../resources/definitions';
 import { EndpointSlug } from '../../resources/endpoint';
@@ -22,6 +23,7 @@ import {
   buildObjects,
   defaultForm,
   DeployForm,
+  describeAutoscaler,
   Errors,
   StepId,
   STEPS,
@@ -111,6 +113,11 @@ function Summary({ form }: { form: DeployForm }) {
         {
           name: t('Replicas'),
           value: form.autoscale ? `${form.minReplicas} – ${form.maxReplicas}` : form.replicas,
+        },
+        {
+          name: t('Autoscaler'),
+          value: t(describeAutoscaler(form)),
+          hide: !(form.autoscale && form.mode === 'llm'),
         },
         {
           name: t('Added to catalog'),
@@ -257,11 +264,13 @@ function Wizard({
     setActive(index);
   };
 
+  const features = useKServeFeatures(discovery);
   const props = {
     form,
     update,
     errors: shownErrors,
     discovery,
+    features,
     editing: edit ? editingOf(form) : undefined,
   };
 
@@ -408,7 +417,8 @@ function EditForm({
     [form, edit.original]
   );
   const blocked = useBlockedReason(discovery, form, true);
-  const props = { form, update, errors, discovery, editing: editingOf(form) };
+  const features = useKServeFeatures(discovery);
+  const props = { form, update, errors, discovery, features, editing: editingOf(form) };
 
   return (
     <SectionBox
@@ -489,8 +499,13 @@ function EditWizard({
     const params = new URLSearchParams(routerLocation.search);
     const min = Number(params.get('scaleMin'));
     const max = Number(params.get('scaleMax'));
+    const target = Number(params.get('scaleTarget'));
     return params.has('scaleMax') && Number.isInteger(min) && Number.isInteger(max) && max >= 1
-      ? { minReplicas: Math.max(0, min), maxReplicas: max }
+      ? {
+          minReplicas: Math.max(0, min),
+          maxReplicas: max,
+          ...(Number.isInteger(target) && target >= 1 ? { kedaTarget: target } : {}),
+        }
       : undefined;
   });
   const switchTo = (next: 'form' | 'wizard') => (form: DeployForm) => {
