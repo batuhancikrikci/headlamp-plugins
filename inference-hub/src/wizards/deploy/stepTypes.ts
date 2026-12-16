@@ -1,5 +1,6 @@
 import { Discovery } from '../../api/discovery';
 import { KServeFeatures } from '../../resources/kserveFeatures';
+import { SchedulerEnv } from '../../resources/scheduler';
 import { DeployForm, Errors } from './deployModel';
 
 export interface StepProps {
@@ -10,6 +11,8 @@ export interface StepProps {
   discovery: Discovery;
   /** What the installed KServe accepts in an LLMInferenceService. */
   features: KServeFeatures;
+  /** The llm-d router release KServe deploys for this service. */
+  scheduler: SchedulerEnv & { loading: boolean };
   /** Set when an existing endpoint is edited: its identity and kind cannot change. */
   editing?: EditingEndpoint;
 }

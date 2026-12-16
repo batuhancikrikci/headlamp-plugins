@@ -24,6 +24,7 @@ import { useCoreList, useResourceList } from '../../hooks/useLive';
 import { ProfileJson, summarizeProfile } from '../../resources/profile';
 import { KubeJson } from '../../resources/types';
 import { DeployMode, RoutingMode } from './deployModel';
+import { SchedulerPanel } from './SchedulerPanel';
 import { fieldError, StepProps } from './stepTypes';
 
 const MODES: Array<{
@@ -71,7 +72,8 @@ interface GatewayJson extends KubeJson {
   spec?: { gatewayClassName?: string };
 }
 
-function LlmOptions({ form, update, errors, discovery }: StepProps) {
+function LlmOptions(props: StepProps) {
+  const { form, update, errors, discovery } = props;
   const profiles = useResourceList<ProfileJson>('llminferenceserviceconfigs', {}, 60000);
   const gateways = useResourceList<GatewayJson>(
     'gateways',
@@ -110,6 +112,7 @@ function LlmOptions({ form, update, errors, discovery }: StepProps) {
           ))}
         </RadioGroup>
       </FormControl>
+      {form.routing === 'scheduler' && <SchedulerPanel {...props} />}
       {form.routing !== 'none' && (
         <Autocomplete
           options={gateways.items}

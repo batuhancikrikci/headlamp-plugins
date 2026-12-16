@@ -13,11 +13,17 @@ export interface KServeFeatures {
   known: boolean;
   /** Backends spec.scaling accepts, preferred first. */
   scalingActuators: ScalingActuator[];
+  /** spec.router.scheduler.tokenizer: KServe deploys a standalone tokenizer (0.21 and later). */
+  schedulerTokenizer: boolean;
+  /** status.router.scheduler.features: KServe reports whether flow control is on. */
+  flowControlStatus: boolean;
 }
 
 export const UNKNOWN_FEATURES: KServeFeatures = {
   known: false,
   scalingActuators: ['keda', 'wva'],
+  schedulerTokenizer: false,
+  flowControlStatus: false,
 };
 
 /**
@@ -36,5 +42,13 @@ export function featuresFromSchema(root?: SchemaNode): KServeFeatures {
   if (scaling.wva && !/deprecated/i.test(scaling.wva.description || '')) {
     scalingActuators.push('wva');
   }
-  return { known: true, scalingActuators };
+  const scheduler = spec.properties.router?.properties?.scheduler?.properties || {};
+  const observed =
+    root?.properties?.status?.properties?.router?.properties?.scheduler?.properties || {};
+  return {
+    known: true,
+    scalingActuators,
+    schedulerTokenizer: !!scheduler.tokenizer,
+    flowControlStatus: !!observed.features,
+  };
 }

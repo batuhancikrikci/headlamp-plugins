@@ -15,6 +15,7 @@ import { useCan } from '../../hooks/useCan';
 import { useDefaultNamespace } from '../../hooks/useEndpoints';
 import { useKServeFeatures } from '../../hooks/useKServeFeatures';
 import { useLivePath, useResourceList } from '../../hooks/useLive';
+import { useSchedulerEnv } from '../../hooks/useSchedulerEnv';
 import { RESOURCES } from '../../resources/definitions';
 import { EndpointSlug } from '../../resources/endpoint';
 import { KubeJson } from '../../resources/types';
@@ -265,12 +266,14 @@ function Wizard({
   };
 
   const features = useKServeFeatures(discovery);
+  const scheduler = useSchedulerEnv(discovery, edit?.live);
   const props = {
     form,
     update,
     errors: shownErrors,
     discovery,
     features,
+    scheduler,
     editing: edit ? editingOf(form) : undefined,
   };
 
@@ -418,7 +421,16 @@ function EditForm({
   );
   const blocked = useBlockedReason(discovery, form, true);
   const features = useKServeFeatures(discovery);
-  const props = { form, update, errors, discovery, features, editing: editingOf(form) };
+  const scheduler = useSchedulerEnv(discovery, edit.live);
+  const props = {
+    form,
+    update,
+    errors,
+    discovery,
+    features,
+    scheduler,
+    editing: editingOf(form),
+  };
 
   return (
     <SectionBox
