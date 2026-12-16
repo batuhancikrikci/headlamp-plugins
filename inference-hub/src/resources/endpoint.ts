@@ -95,6 +95,8 @@ export interface LLMInferenceServiceStatus {
     scheduler?: {
       inferencePool?: { group?: string; name?: string; namespace?: string };
       service?: { name?: string };
+      /** KServe 0.22+: features the scheduler starts with. */
+      features?: { flowControl?: string };
     };
     gateways?: Array<{
       name: string;

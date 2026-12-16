@@ -3,6 +3,7 @@ import {
   flowControlAvailability,
   lintEppConfig,
   recognizeStrategy,
+  schedulerOverview,
   strategyAvailability,
   strategyConfig,
   withPreciseArgs,
@@ -158,5 +159,34 @@ describe('withPreciseArgs', () => {
     expect(withPreciseArgs('', 'm', '0.9.0')).toContain(
       'tcp://{{ ChildName .ObjectMeta.Name `-epp-service` }}:5557'
     );
+  });
+});
+
+describe('schedulerOverview', () => {
+  it('reads the strategy and flow control from the spec or the status', () => {
+    expect(schedulerOverview({})).toMatchObject({
+      strategy: 'default',
+      flowControl: 'Disabled',
+      flowControlFrom: 'spec',
+    });
+    expect(
+      schedulerOverview({ config: { inline: strategyConfig('load', '0.9.0', true) }, replicas: 2 })
+    ).toMatchObject({ strategy: 'load', replicas: 2, flowControl: 'Enabled' });
+    expect(schedulerOverview({ config: { ref: { name: 'cm', key: 'k' } } }).flowControl).toBe(
+      'Unknown'
+    );
+    expect(
+      schedulerOverview({
+        template: { containers: [{ name: 'main', args: ['--feature-gates=flowControl=true'] }] },
+      }).flowControl
+    ).toBe('Unknown');
+    expect(schedulerOverview({ pool: { ref: { name: 'shared' } } })).toMatchObject({
+      poolRef: 'shared',
+      flowControl: 'Unknown',
+    });
+    expect(schedulerOverview({}, { features: { flowControl: 'Enabled' } })).toMatchObject({
+      flowControl: 'Enabled',
+      flowControlFrom: 'status',
+    });
   });
 });

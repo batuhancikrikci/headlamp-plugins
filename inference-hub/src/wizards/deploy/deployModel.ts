@@ -6,6 +6,7 @@ import {
   lintEppConfig,
   PRECISE_ENV,
   SchedulerStrategy,
+  STRATEGY_LABELS,
   strategyConfig,
 } from '../../resources/eppConfig';
 import { ScalingActuator } from '../../resources/kserveFeatures';
@@ -486,14 +487,6 @@ export function describeAutoscaler(form: DeployForm): string {
     ? 'KEDA (custom triggers)'
     : `KEDA, ${form.kedaTarget} concurrent request(s) per replica`;
 }
-
-const STRATEGY_LABELS: Record<SchedulerStrategy, string> = {
-  default: 'KServe default',
-  load: 'Least busy server',
-  precise: 'Precise prefix cache',
-  configMap: 'Config from a ConfigMap',
-  custom: 'Custom config',
-};
 
 /** The config the scheduler gets from the form turns flow control on. */
 export function usesFlowControl(form: DeployForm): boolean {

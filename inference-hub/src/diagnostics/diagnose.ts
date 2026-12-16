@@ -430,7 +430,7 @@ function checkPods(input: DiagnosisInput, stopped: boolean): Finding[] {
 function checkRouter(input: DiagnosisInput, stopped: boolean): Finding | null {
   if (stopped || input.endpoint.kind !== 'LLMInferenceService') return null;
   const raw = input.endpoint.raw as {
-    spec?: { router?: { scheduler?: unknown } };
+    spec?: { router?: { scheduler?: { config?: { inline?: unknown; ref?: { name?: string } } } } };
     status?: { workloads?: { scheduler?: { readyReplicas?: number } } };
   };
   if (!raw.spec?.router?.scheduler) return null;
@@ -463,9 +463,11 @@ function checkRouter(input: DiagnosisInput, stopped: boolean): Finding | null {
         c?.state?.waiting?.reason || (c?.ready ? 'ready' : 'not ready')
       }`;
     }),
-    hint: failing.length
-      ? 'Check the scheduler logs; the Gateway API Inference Extension CRDs and the gateway class must match the llm-d version.'
-      : undefined,
+    hint: !failing.length
+      ? undefined
+      : raw.spec.router.scheduler.config?.inline || raw.spec.router.scheduler.config?.ref
+      ? 'The service sets its own scheduler config (spec.router.scheduler.config): the endpoint picker refuses to start on a config with plugin names or an apiVersion its llm-d router release does not know. Check the scheduler logs, and the config against the release (Edit checks a custom config).'
+      : 'Check the scheduler logs; the Gateway API Inference Extension CRDs and the gateway class must match the llm-d version.',
   };
 }
 

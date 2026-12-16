@@ -1,0 +1,117 @@
+import { NameValueTable, SectionBox } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
+import { Box, Typography } from '@mui/material';
+import React from 'react';
+import { getCachedDiscovery } from '../../api/discovery';
+import { t } from '../../common/i18n';
+import { useCurrentCluster } from '../../hooks/useCluster';
+import { useResourceList } from '../../hooks/useLive';
+import { useSchedulerEnv } from '../../hooks/useSchedulerEnv';
+import { LLMInferenceServiceJson } from '../../resources/endpoint';
+import { schedulerOverview, STRATEGY_LABELS } from '../../resources/eppConfig';
+import { ObjectiveJson, objectiveTargetsPool } from '../../resources/inference';
+import { kservePoolName, objectiveHeader } from '../../resources/priorityClasses';
+
+/**
+ * The llm-d scheduler of an LLMInferenceService: how it routes, the llm-d router release, flow
+ * control and the priority classes (InferenceObjectives) of its pool.
+ */
+export function SchedulerSection({ llm }: { llm: LLMInferenceServiceJson }) {
+  const cluster = useCurrentCluster();
+  const env = useSchedulerEnv(getCachedDiscovery(cluster), llm);
+  const spec = llm.spec?.router?.scheduler as Record<string, any> | undefined;
+  const status = llm.status?.router?.scheduler;
+  const namespace = llm.metadata.namespace || '';
+  const objectives = useResourceList<ObjectiveJson>(
+    'inferenceobjectives',
+    spec && namespace ? { namespace } : null,
+    60000
+  );
+  if (!spec) return null;
+  const overview = schedulerOverview(spec, status);
+  const poolName =
+    status?.inferencePool?.name || overview.poolRef || kservePoolName(llm.metadata.name);
+  const ofPool = objectives.items
+    .filter(o => objectiveTargetsPool(o, { name: poolName, namespace }))
+    .sort((a, b) => (b.spec?.priority ?? 0) - (a.spec?.priority ?? 0));
+  const ready = llm.status?.workloads?.scheduler?.readyReplicas;
+
+  return (
+    <SectionBox title={t('llm-d scheduler')}>
+      <NameValueTable
+        rows={[
+          {
+            name: t('Routing'),
+            value: overview.poolRef
+              ? t('Existing InferencePool {{pool}}; KServe deploys no scheduler', {
+                  pool: overview.poolRef,
+                })
+              : overview.configMap
+              ? `${t(STRATEGY_LABELS.configMap)} (${overview.configMap.name}/${
+                  overview.configMap.key
+                })`
+              : t(STRATEGY_LABELS[overview.strategy]),
+          },
+          {
+            name: t('llm-d router'),
+            value: env.eppVersion
+              ? env.fromService
+                ? t('{{v}}, set on this service', { v: env.eppVersion })
+                : t('{{v}}, from {{ns}}/{{name}}', {
+                    v: env.eppVersion,
+                    ns: env.source?.namespace,
+                    name: env.source?.name,
+                  })
+              : env.loading
+              ? '…'
+              : t('Unknown'),
+            hide: !!overview.poolRef,
+          },
+          {
+            name: t('Scheduler replicas'),
+            value: t('{{ready}} ready of {{want}}', {
+              ready: ready ?? 0,
+              want: overview.replicas ?? t('the KServe default'),
+            }),
+            hide: !!overview.poolRef,
+          },
+          {
+            name: t('Flow control'),
+            value:
+              overview.flowControlFrom === 'status'
+                ? t('{{state}} (reported by KServe)', { state: t(overview.flowControl) })
+                : t('{{state}} (from the spec)', { state: t(overview.flowControl) }),
+          },
+          {
+            name: t('Priority classes'),
+            value: ofPool.length ? (
+              <Box>
+                {ofPool.map(o => (
+                  <Typography key={o.metadata.name} variant="body2">
+                    <Box component="code" sx={{ fontFamily: 'monospace' }}>
+                      {o.metadata.name}
+                    </Box>{' '}
+                    {t('priority {{p}}', { p: o.spec?.priority ?? 0 })}
+                  </Typography>
+                ))}
+                <Typography variant="caption" color="text.secondary">
+                  {t('Requests pick one with the header {{header}}.', {
+                    header: objectiveHeader(env.eppVersion),
+                  })}
+                </Typography>
+              </Box>
+            ) : objectives.notInstalled ? (
+              t('The cluster does not serve the InferenceObjective API.')
+            ) : (
+              t('None for the pool {{pool}}; Edit can create them.', { pool: poolName })
+            ),
+          },
+          {
+            name: t('Scheduler service'),
+            value: status?.service?.name || '—',
+            hide: !!overview.poolRef || !status?.service?.name,
+          },
+        ]}
+      />
+    </SectionBox>
+  );
+}

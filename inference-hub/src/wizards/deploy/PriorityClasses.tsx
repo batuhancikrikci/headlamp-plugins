@@ -190,7 +190,11 @@ function ExistingClasses({
  */
 export function PriorityClasses({ form, update, discovery, live, editing }: StepProps) {
   const loc = locationsOf(discovery, 'inferenceobjectives')[0];
-  const poolName = form.schedulerPool || kservePoolName(form.name || 'name');
+  // KServe reports the pool it created; the name is worked out the same way otherwise.
+  const reportedPool = (live?.status as any)?.router?.scheduler?.inferencePool?.name as
+    | string
+    | undefined;
+  const poolName = form.schedulerPool || reportedPool || kservePoolName(form.name || 'name');
   const header = objectiveHeader(form.eppVersion);
   const flow = flowControlState(form);
 

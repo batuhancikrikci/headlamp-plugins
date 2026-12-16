@@ -15,7 +15,7 @@ import { t } from '../../common/i18n';
 import { usePrometheus } from '../../hooks/usePrometheus';
 import { ScalingActuator } from '../../resources/kserveFeatures';
 import { decodeLoadQuery, inClusterPrometheus } from '../../utils/sweep';
-import { totalGpus } from './deployModel';
+import { totalGpus, usesFlowControl } from './deployModel';
 import { QuotaCheck } from './QuotaCheck';
 import { fieldError, StepProps } from './stepTypes';
 
@@ -164,6 +164,15 @@ function LlmAutoscaler({ form, update, errors, features, editing }: StepProps) {
                 {decodeLoadQuery(form.namespace || '<namespace>', form.name || '<name>')}
               </Typography>
             </Grid>
+            {usesFlowControl(form) && (
+              <Grid item xs={12}>
+                <Alert severity="info">
+                  {t(
+                    'Flow control is on: the requests it queues wait in the scheduler, not in vLLM, so this trigger does not count them while the servers are saturated. Recent llm-d router releases export that queue as llm_d_epp_flow_control_queue_size; add it to your own trigger if Prometheus scrapes the scheduler.'
+                  )}
+                </Alert>
+              </Grid>
+            )}
           </Grid>
         ))}
 

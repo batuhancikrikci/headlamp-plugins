@@ -28,6 +28,15 @@ type Json = Record<string, any>;
  */
 export type SchedulerStrategy = 'default' | 'load' | 'precise' | 'configMap' | 'custom';
 
+/** Short names of the strategies, for summaries. */
+export const STRATEGY_LABELS: Record<SchedulerStrategy, string> = {
+  default: 'KServe default',
+  load: 'Least busy server',
+  precise: 'Precise prefix cache',
+  configMap: 'Config from a ConfigMap',
+  custom: 'Custom config',
+};
+
 export const EPP_KIND = 'EndpointPickerConfig';
 
 /** vLLM KV cache block size and hash seed shared by vLLM and precise prefix cache routing. */
@@ -419,3 +428,45 @@ export const PRECISE_ENV = [
   },
   { name: 'PYTHONHASHSEED', value: PRECISE_HASH_SEED },
 ];
+
+export type FlowControlState = 'Enabled' | 'Disabled' | 'Unknown';
+
+export interface SchedulerOverview {
+  /** spec.router.scheduler.pool.ref: an InferencePool managed outside the service. */
+  poolRef?: string;
+  strategy: SchedulerStrategy;
+  configMap?: { name: string; key: string };
+  replicas?: number;
+  flowControl: FlowControlState;
+  /** Where the flow control state comes from: KServe's status or the spec. */
+  flowControlFrom: 'status' | 'spec';
+}
+
+/**
+ * The llm-d scheduler of an LLMInferenceService in words: its strategy and whether flow control
+ * is on. KServe 0.22 and later report flow control in status.router.scheduler.features; for older
+ * releases it is read from the config, and is unknown when a ConfigMap or a --feature-gates flag
+ * of the scheduler container may set it.
+ */
+export function schedulerOverview(spec: Json | undefined, status?: Json): SchedulerOverview {
+  const recognized = recognizeStrategy(spec?.config);
+  const reported = status?.features?.flowControl;
+  const containers = (spec?.template?.containers || []) as Json[];
+  const flagged = containers.some(c =>
+    [...(c.command || []), ...(c.args || [])].some((a: unknown) =>
+      String(a).startsWith('--feature-gates')
+    )
+  );
+  let flowControl: FlowControlState;
+  if (spec?.pool?.ref || recognized.strategy === 'configMap' || flagged) flowControl = 'Unknown';
+  else flowControl = recognized.flowControl ? 'Enabled' : 'Disabled';
+  return {
+    poolRef: spec?.pool?.ref?.name,
+    strategy: recognized.strategy,
+    configMap: recognized.configMap,
+    replicas: typeof spec?.replicas === 'number' ? spec.replicas : undefined,
+    ...(['Enabled', 'Disabled', 'Unknown'].includes(reported)
+      ? { flowControl: reported as FlowControlState, flowControlFrom: 'status' as const }
+      : { flowControl, flowControlFrom: 'spec' as const }),
+  };
+}

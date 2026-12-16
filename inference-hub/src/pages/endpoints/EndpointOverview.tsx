@@ -22,6 +22,7 @@ import {
 import { Condition, KubeJson } from '../../resources/types';
 import { DETAIL_PAGES } from '../../routes';
 import { formatParams } from '../../utils/modelInfo';
+import { SchedulerSection } from './SchedulerSection';
 
 interface LocalModelCacheJson extends KubeJson {
   spec?: { sourceModelUri?: string; nodeGroups?: string[]; modelSize?: string };
@@ -349,6 +350,8 @@ export function EndpointOverview({ endpoint }: { endpoint: ModelEndpoint }) {
           </Typography>
         )}
       </SectionBox>
+
+      {isLLM && <SchedulerSection llm={llm} />}
 
       <ContainerSection
         title={isLLM ? t('Model server container') : t('Predictor')}

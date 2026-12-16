@@ -240,29 +240,39 @@ describe('diagnose', () => {
   });
 
   it('checks the llm-d endpoint picker', () => {
-    const raw = {
-      metadata: { name: 'qwen' },
-      spec: { router: { scheduler: {} } },
-      status: { conditions: [], workloads: { scheduler: { readyReplicas: 0 } } },
-    };
-    const d = diagnose(
-      input({
-        endpoint: endpoint({ raw }),
-        pods: [
-          pod(
-            'qwen-epp',
-            {
-              phase: 'Running',
-              containerStatuses: [
-                container('main', { state: { waiting: { reason: 'CrashLoopBackOff' } } }),
-              ],
+    const run = (scheduler: Record<string, unknown>) =>
+      diagnose(
+        input({
+          endpoint: endpoint({
+            raw: {
+              metadata: { name: 'qwen' },
+              spec: { router: { scheduler } },
+              status: { conditions: [], workloads: { scheduler: { readyReplicas: 0 } } },
             },
-            { 'app.kubernetes.io/component': 'llminferenceservice-router-scheduler' }
-          ),
-        ],
-      })
-    );
+          }),
+          pods: [
+            pod(
+              'qwen-epp',
+              {
+                phase: 'Running',
+                containerStatuses: [
+                  container('main', { state: { waiting: { reason: 'CrashLoopBackOff' } } }),
+                ],
+              },
+              { 'app.kubernetes.io/component': 'llminferenceservice-router-scheduler' }
+            ),
+          ],
+        })
+      );
+    const d = run({});
     expect(ids(d).router).toBe('fail');
+    expect(d.findings.find(f => f.id === 'router')?.hint).toMatch(/Inference Extension CRDs/);
+    // A config of its own is the first suspect.
+    expect(
+      run({ config: { inline: { kind: 'EndpointPickerConfig' } } }).findings.find(
+        f => f.id === 'router'
+      )?.hint
+    ).toMatch(/spec\.router\.scheduler\.config/);
     // The scheduler pod is not a model server.
     expect(d.findings.find(f => f.id === 'pods')?.summary).toBe('There is no model server pod.');
   });
