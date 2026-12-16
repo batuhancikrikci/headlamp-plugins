@@ -136,9 +136,21 @@ export function inferenceObjectiveTemplate(
     spec: {
       // Higher priority requests are served first when the pool is saturated.
       priority: 10,
-      poolRef: { group: pool.group, kind: 'InferencePool', name: pool.name },
+      ...objectivePoolTarget(apiVersion, pool),
     },
   };
+}
+
+/**
+ * The pool field of an InferenceObjective: llm-d.ai/v1 takes a list (`poolRefs`), the older
+ * v1alpha2 versions (llm-d.ai and the legacy x-k8s group) a single `poolRef`.
+ */
+export function objectivePoolTarget(
+  apiVersion: string,
+  pool: { name: string; group: string }
+): Record<string, unknown> {
+  const ref = { group: pool.group, kind: 'InferencePool', name: pool.name };
+  return /\/v1alpha\d/.test(apiVersion) ? { poolRef: ref } : { poolRefs: [ref] };
 }
 
 export function inferenceModelRewriteTemplate(

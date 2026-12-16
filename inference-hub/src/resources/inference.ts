@@ -203,9 +203,57 @@ export function routeGateways(route: HTTPRouteJson): Array<{ namespace: string; 
     .map(p => ({ namespace: p.namespace || ns, name: p.name }));
 }
 
+interface PoolObjectRef {
+  group?: string;
+  kind?: string;
+  name: string;
+}
+
+export interface LabelSelector {
+  matchLabels?: Record<string, string>;
+  matchExpressions?: Array<{ key: string; operator: string; values?: string[] }>;
+}
+
 export interface ObjectiveJson extends KubeJson {
-  spec?: { poolRef?: { group?: string; kind?: string; name: string }; priority?: number };
+  spec?: {
+    /** llm-d.ai/v1alpha2 (and the legacy x-k8s group): a single pool. */
+    poolRef?: PoolObjectRef;
+    /** llm-d.ai/v1: pools by name and/or by label; the objective applies to their union. */
+    poolRefs?: PoolObjectRef[];
+    poolSelector?: LabelSelector;
+    priority?: number;
+  };
   status?: { conditions?: Condition[] };
+}
+
+/** Whether labels match a Kubernetes label selector. An empty selector matches nothing here. */
+export function selectorMatches(
+  selector: LabelSelector | undefined,
+  labels: Record<string, string>
+) {
+  if (!selector) return false;
+  const pairs = Object.entries(selector.matchLabels || {});
+  const expressions = selector.matchExpressions || [];
+  if (pairs.length === 0 && expressions.length === 0) return false;
+  return (
+    pairs.every(([k, v]) => labels[k] === v) &&
+    expressions.every(e => {
+      const has = Object.prototype.hasOwnProperty.call(labels, e.key);
+      const values = e.values || [];
+      switch (e.operator) {
+        case 'In':
+          return has && values.includes(labels[e.key]);
+        case 'NotIn':
+          return !has || !values.includes(labels[e.key]);
+        case 'Exists':
+          return has;
+        case 'DoesNotExist':
+          return !has;
+        default:
+          return false;
+      }
+    })
+  );
 }
 
 export interface ModelRewriteJson extends KubeJson {
@@ -273,6 +321,7 @@ export function buildChains(
       )
     );
     const gatewayKeys = Array.from(new Set(poolRoutes.flatMap(r => routeGateways(r).map(gwKey))));
+    const poolLabels = pool.raw.metadata.labels || {};
     const inPool = (ref?: { name: string; group?: string }, ns?: string) =>
       !!ref &&
       ref.name === pool.name &&
@@ -283,7 +332,14 @@ export function buildChains(
       routes: poolRoutes,
       gateways: gatewayKeys.map(k => gwByKey.get(k)).filter((g): g is GatewayJson => !!g),
       missingGateways: gatewayKeys.filter(k => !gwByKey.has(k)),
-      objectives: objectives.filter(o => inPool(o.spec?.poolRef, o.metadata.namespace)),
+      objectives: objectives.filter(o => {
+        const ns = o.metadata.namespace;
+        return (
+          inPool(o.spec?.poolRef, ns) ||
+          (o.spec?.poolRefs || []).some(ref => inPool(ref, ns)) ||
+          (ns === pool.namespace && selectorMatches(o.spec?.poolSelector, poolLabels))
+        );
+      }),
       rewrites: rewrites.filter(o => inPool(o.spec?.poolRef, o.metadata.namespace)),
     };
   });

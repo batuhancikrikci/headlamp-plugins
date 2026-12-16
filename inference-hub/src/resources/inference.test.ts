@@ -6,7 +6,9 @@ import {
   normalizePool,
   parentsHealth,
   routePools,
+  selectorMatches,
 } from './inference';
+import { objectivePoolTarget } from './templates';
 
 const v1Pool = normalizePool({
   apiVersion: 'inference.networking.k8s.io/v1',
@@ -194,5 +196,77 @@ describe('relations', () => {
     expect(chain.missingGateways).toEqual(['gw/inference-gw']);
     expect(chain.objectives.map(o => o.metadata.name)).toEqual(['critical']);
     expect(describeRewrite(chain.rewrites[0])).toEqual(['chat → qwen-v2 (90%), qwen-v3 (10%)']);
+  });
+
+  it('chains llm-d.ai/v1 objectives by poolRefs and poolSelector', () => {
+    const labelled = normalizePool({
+      ...v1Pool.raw,
+      metadata: { ...v1Pool.raw.metadata, labels: { tier: 'gold', team: 'ml' } },
+    });
+    const [chain] = buildChains(
+      [labelled],
+      [],
+      [],
+      [
+        {
+          metadata: { name: 'by-ref', namespace: 'ai' },
+          spec: { poolRefs: [{ name: 'x' }, { name: 'qwen-inference-pool' }] },
+        },
+        {
+          metadata: { name: 'by-label', namespace: 'ai' },
+          spec: { poolSelector: { matchLabels: { tier: 'gold' } } },
+        },
+        {
+          metadata: { name: 'other-ns', namespace: 'b' },
+          spec: { poolSelector: { matchLabels: { tier: 'gold' } } },
+        },
+        {
+          metadata: { name: 'no-match', namespace: 'ai' },
+          spec: { poolRefs: [{ name: 'x' }], poolSelector: { matchLabels: { tier: 'silver' } } },
+        },
+        {
+          metadata: { name: 'other-group', namespace: 'ai' },
+          spec: {
+            poolRefs: [{ group: 'inference.networking.x-k8s.io', name: 'qwen-inference-pool' }],
+          },
+        },
+      ]
+    );
+    expect(chain.objectives.map(o => o.metadata.name)).toEqual(['by-ref', 'by-label']);
+  });
+
+  it('matches label selectors', () => {
+    const labels = { tier: 'gold', team: 'ml' };
+    expect(selectorMatches({ matchLabels: { tier: 'gold' } }, labels)).toBe(true);
+    expect(
+      selectorMatches(
+        { matchExpressions: [{ key: 'tier', operator: 'In', values: ['gold', 'silver'] }] },
+        labels
+      )
+    ).toBe(true);
+    expect(
+      selectorMatches(
+        { matchExpressions: [{ key: 'tier', operator: 'NotIn', values: ['gold'] }] },
+        labels
+      )
+    ).toBe(false);
+    expect(
+      selectorMatches({ matchExpressions: [{ key: 'zone', operator: 'DoesNotExist' }] }, labels)
+    ).toBe(true);
+    expect(
+      selectorMatches({ matchExpressions: [{ key: 'zone', operator: 'Exists' }] }, labels)
+    ).toBe(false);
+    expect(selectorMatches({}, labels)).toBe(false);
+    expect(selectorMatches(undefined, labels)).toBe(false);
+  });
+
+  it('targets pools the way each objective version expects', () => {
+    const pool = { name: 'p', group: 'inference.networking.k8s.io' };
+    const ref = { group: 'inference.networking.k8s.io', kind: 'InferencePool', name: 'p' };
+    expect(objectivePoolTarget('llm-d.ai/v1', pool)).toEqual({ poolRefs: [ref] });
+    expect(objectivePoolTarget('llm-d.ai/v1alpha2', pool)).toEqual({ poolRef: ref });
+    expect(objectivePoolTarget('inference.networking.x-k8s.io/v1alpha2', pool)).toEqual({
+      poolRef: ref,
+    });
   });
 });
