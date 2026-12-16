@@ -4,6 +4,53 @@ All notable changes to the Inference Hub plugin are documented here. The format 
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the plugin uses
 [semantic versioning](https://semver.org/).
 
+## [0.8.0] — unreleased
+
+### Added
+
+- With the llm-d scheduler, the serving step of the deploy wizard and the edit form shows the
+  llm-d router release KServe deploys (read from its scheduler preset, or pinned on the service)
+  and how the scheduler picks a model server: KServe's default config, the least busy server,
+  precise prefix cache routing, an `EndpointPickerConfig` from a ConfigMap, or one typed in the
+  wizard and checked against the release (plugin names, apiVersion, profile references). The
+  templates are written in the config format of that release. Precise prefix cache routing also
+  adds the KV cache event arguments and the `POD_IP` and `PYTHONHASHSEED` variables vLLM needs.
+  The scheduler replicas, CPU and memory can be set, or the service can join an existing
+  `InferencePool` instead.
+- Flow control (queueing requests by priority while the model servers are saturated) can be
+  switched on for the least busy and precise prefix cache configs, as
+  `featureGates: [flowControl]` in the config.
+- Priority classes: a new service can get Critical (100), Standard (0) and Batch (-10)
+  `InferenceObjective`s for its pool, owned by it so they are deleted with it. The step shows the
+  header that picks a class for the llm-d router release (`x-gateway-inference-objective` before
+  1.0, `x-llm-d-inference-objective` from 1.0) and warns when flow control is off. The edit form
+  lists the objectives of the pool and creates the missing classes.
+- The Playground can pick a priority class for requests through the gateway when the pool of an
+  `LLMInferenceService` has `InferenceObjective`s.
+- The endpoint page of a service with the llm-d scheduler has an llm-d scheduler section: how it
+  routes, the llm-d router release, the scheduler replicas, flow control (as KServe reports it
+  where it does, otherwise read from the spec) and the priority classes of its pool.
+
+### Changed
+
+- LLM autoscaling offers the backends the installed KServe accepts, read from its CRD: a KEDA
+  trigger that keeps the running and waiting requests per replica near a target (KServe 0.21 and
+  later; the Prometheus address is filled in from the plugin's Prometheus), or the llm-d workload
+  variant autoscaler (KServe 0.20 and 0.21). The edit form keeps KEDA triggers it did not write.
+  The edit link of a Benchmark sweep fills in the requests per replica it measured.
+- With flow control on, the scaling step notes that the requests it queues wait in the scheduler,
+  which the KEDA trigger on the vLLM queue does not count.
+- When the endpoint picker crashes, Diagnose points at the service's own scheduler config if it
+  sets one.
+
+### Fixed
+
+- Autoscaling an `LLMInferenceService` writes a backend KServe acts on: before, the scaling had
+  neither KEDA triggers nor the workload variant autoscaler, which KServe 0.20 and 0.21 reject
+  and later releases ignore. The edit form says when an endpoint's scaling has no backend.
+- The Inference Gateway page links `llm-d.ai/v1` InferenceObjectives to their pools (`poolRefs`
+  and `poolSelector`), and its "Add objective" template writes `poolRefs` for that version.
+
 ## [0.7.1] — 2026-12-07
 
 ### Changed
