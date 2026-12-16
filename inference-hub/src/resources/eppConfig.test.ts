@@ -1,4 +1,6 @@
 import {
+  configFlowControl,
+  flowControlAvailability,
   lintEppConfig,
   recognizeStrategy,
   strategyAvailability,
@@ -77,6 +79,38 @@ describe('recognizeStrategy', () => {
     const custom = recognizeStrategy({ inline: { kind: 'EndpointPickerConfig', plugins: [] } });
     expect(custom.strategy).toBe('custom');
     expect(custom.yaml).toContain('kind: EndpointPickerConfig');
+  });
+});
+
+describe('flow control', () => {
+  it('turns on the feature gate in the template configs only', () => {
+    const on = strategyConfig('load', '0.9.0', true)!;
+    expect(on.featureGates).toEqual(['flowControl']);
+    expect(Object.keys(on).slice(0, 3)).toEqual(['apiVersion', 'kind', 'featureGates']);
+    expect(strategyConfig('load', '0.9.0')!.featureGates).toBeUndefined();
+    expect(lintEppConfig(JSON.stringify(on), '0.9.0').errors).toEqual([]);
+    expect(flowControlAvailability('precise').ok).toBe(true);
+    expect(flowControlAvailability('default').ok).toBe(false);
+    expect(flowControlAvailability('custom').ok).toBe(false);
+  });
+
+  it('recognizes it in the configs the wizard writes and in others', () => {
+    for (const v of ['0.9.0', '0.10.0', '1.1.0']) {
+      expect(recognizeStrategy({ inline: strategyConfig('precise', v, true) })).toEqual({
+        strategy: 'precise',
+        flowControl: true,
+      });
+    }
+    expect(recognizeStrategy({ inline: strategyConfig('load', '1.0.0') }).flowControl).toBe(false);
+    const custom = recognizeStrategy({
+      inline: { kind: 'EndpointPickerConfig', featureGates: ['flowControl'] },
+    });
+    expect(custom).toMatchObject({ strategy: 'custom', flowControl: true });
+    expect(configFlowControl({ featureGates: ['flowControl=true', 'flowControl=false'] })).toBe(
+      false
+    );
+    expect(configFlowControl({ featureGates: ['other', 'flowControl=TRUE'] })).toBe(true);
+    expect(configFlowControl(undefined)).toBe(false);
   });
 });
 

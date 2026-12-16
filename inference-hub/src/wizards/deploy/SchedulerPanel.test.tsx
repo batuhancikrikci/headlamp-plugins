@@ -14,10 +14,12 @@ function Harness({
   patch = {},
   eppVersion,
   onForm,
+  objectives = false,
 }: {
   patch?: Partial<DeployForm>;
   eppVersion?: string;
   onForm?: (f: DeployForm) => void;
+  objectives?: boolean;
 }) {
   const [form, setForm] = React.useState<DeployForm>({
     ...defaultForm('ai'),
@@ -36,7 +38,14 @@ function Harness({
     form,
     update,
     errors: {},
-    discovery: { resources: {}, groups: {}, warnings: [], discoveredAt: 0 },
+    discovery: {
+      resources: objectives
+        ? { inferenceobjectives: [{ group: 'llm-d.ai', version: 'v1', apiVersion: 'llm-d.ai/v1' }] }
+        : {},
+      groups: {},
+      warnings: [],
+      discoveredAt: 0,
+    },
     features: { ...UNKNOWN_FEATURES, known: true, schedulerTokenizer: true },
     scheduler: eppVersion
       ? {
@@ -85,5 +94,34 @@ describe('SchedulerPanel', () => {
     render(<Harness eppVersion="1.0.0" patch={{ schedulerPool: 'shared' }} />);
     expect(screen.getByLabelText('InferencePool')).toBeTruthy();
     expect(screen.queryByText('Least busy server')).toBeNull();
+  });
+
+  it('offers flow control only for the configs the wizard writes', () => {
+    const onForm = vi.fn();
+    render(<Harness eppVersion="1.1.0" onForm={onForm} patch={{ schedulerStrategy: 'load' }} />);
+    const flow = screen.getByLabelText('Flow control') as HTMLInputElement;
+    expect(flow.disabled).toBe(false);
+    fireEvent.click(flow);
+    expect(onForm).toHaveBeenLastCalledWith(expect.objectContaining({ flowControl: true }));
+    fireEvent.click(card('KServe default'));
+    expect(onForm).toHaveBeenLastCalledWith(
+      expect.objectContaining({ schedulerStrategy: 'default', flowControl: false })
+    );
+    expect((screen.getByLabelText('Flow control') as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it('creates priority classes with a new service and warns without flow control', () => {
+    const onForm = vi.fn();
+    render(<Harness eppVersion="0.10.0" onForm={onForm} objectives />);
+    expect(screen.getByText(/x-gateway-inference-objective/)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Create priority classes with the service'));
+    expect(onForm).toHaveBeenLastCalledWith(expect.objectContaining({ priorityClasses: true }));
+    expect(screen.getByText('m-critical')).toBeTruthy();
+    expect(screen.getByText(/Flow control is off/)).toBeTruthy();
+  });
+
+  it('says when the cluster has no InferenceObjective API', () => {
+    render(<Harness eppVersion="1.1.0" />);
+    expect(screen.getByText(/does not serve the InferenceObjective API/)).toBeTruthy();
   });
 });

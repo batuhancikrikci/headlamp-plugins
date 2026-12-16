@@ -299,6 +299,22 @@ export interface PoolChain {
   rewrites: ModelRewriteJson[];
 }
 
+/** Whether an InferenceObjective applies to a pool, by poolRef, any of poolRefs or poolSelector. */
+export function objectiveTargetsPool(
+  objective: ObjectiveJson,
+  pool: { name: string; namespace: string; group?: string; labels?: Record<string, string> }
+): boolean {
+  const ns = objective.metadata.namespace;
+  if (ns !== pool.namespace) return false;
+  const matches = (ref?: { name: string; group?: string }) =>
+    !!ref && ref.name === pool.name && (!ref.group || !pool.group || ref.group === pool.group);
+  return (
+    matches(objective.spec?.poolRef) ||
+    (objective.spec?.poolRefs || []).some(matches) ||
+    selectorMatches(objective.spec?.poolSelector, pool.labels || {})
+  );
+}
+
 /** Links every pool to the routes that target it, their gateways, objectives and rewrites. */
 export function buildChains(
   pools: InferencePool[],
@@ -321,7 +337,6 @@ export function buildChains(
       )
     );
     const gatewayKeys = Array.from(new Set(poolRoutes.flatMap(r => routeGateways(r).map(gwKey))));
-    const poolLabels = pool.raw.metadata.labels || {};
     const inPool = (ref?: { name: string; group?: string }, ns?: string) =>
       !!ref &&
       ref.name === pool.name &&
@@ -332,14 +347,9 @@ export function buildChains(
       routes: poolRoutes,
       gateways: gatewayKeys.map(k => gwByKey.get(k)).filter((g): g is GatewayJson => !!g),
       missingGateways: gatewayKeys.filter(k => !gwByKey.has(k)),
-      objectives: objectives.filter(o => {
-        const ns = o.metadata.namespace;
-        return (
-          inPool(o.spec?.poolRef, ns) ||
-          (o.spec?.poolRefs || []).some(ref => inPool(ref, ns)) ||
-          (ns === pool.namespace && selectorMatches(o.spec?.poolSelector, poolLabels))
-        );
-      }),
+      objectives: objectives.filter(o =>
+        objectiveTargetsPool(o, { ...pool, labels: pool.raw.metadata.labels })
+      ),
       rewrites: rewrites.filter(o => inPool(o.spec?.poolRef, o.metadata.namespace)),
     };
   });

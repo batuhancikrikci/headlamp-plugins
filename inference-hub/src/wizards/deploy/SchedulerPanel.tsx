@@ -18,6 +18,8 @@ import { t } from '../../common/i18n';
 import { ChoiceCard } from '../../components/common/ChoiceCard';
 import { useCoreList, useResourceList } from '../../hooks/useLive';
 import {
+  configFlowControl,
+  flowControlAvailability,
   lintEppConfig,
   PRECISE_BLOCK_SIZE,
   SchedulerStrategy,
@@ -26,6 +28,7 @@ import {
   withPreciseArgs,
 } from '../../resources/eppConfig';
 import { KubeJson } from '../../resources/types';
+import { PriorityClasses } from './PriorityClasses';
 import { fieldError, StepProps } from './stepTypes';
 
 const STRATEGIES: Array<{ id: SchedulerStrategy; title: string; text: string; icon: string }> = [
@@ -189,6 +192,61 @@ function CustomConfigField({ form, update, errors }: StepProps) {
   );
 }
 
+/** Flow control: queue requests while the model servers are saturated and serve by priority. */
+function FlowControlField({ form, update, live, errors }: StepProps) {
+  const availability = flowControlAvailability(form.schedulerStrategy);
+  const customOn =
+    form.schedulerStrategy === 'custom' &&
+    configFlowControl(lintEppConfig(form.schedulerConfigYaml, form.eppVersion).value);
+  const reported = (live?.status as any)?.router?.scheduler?.features?.flowControl as
+    | string
+    | undefined;
+  return (
+    <Box>
+      <FormControlLabel
+        control={
+          <Switch
+            size="small"
+            checked={availability.ok ? form.flowControl : customOn}
+            disabled={!availability.ok}
+            onChange={e => update({ flowControl: e.target.checked })}
+          />
+        }
+        label={t('Flow control')}
+      />
+      <Typography variant="caption" color="text.secondary" component="div">
+        {t(
+          'Queues requests while the model servers are saturated and serves higher priorities first. Without it, requests of priority 0 and above are treated alike.'
+        )}
+      </Typography>
+      {!availability.ok && (
+        <Typography variant="caption" color="text.secondary" component="div">
+          {t(availability.reason)}
+        </Typography>
+      )}
+      {errors.flowControl && (
+        <Typography variant="caption" color="error" component="div">
+          {t(errors.flowControl)}
+        </Typography>
+      )}
+      {availability.ok && form.flowControl && (
+        <Typography variant="caption" color="text.secondary" component="div">
+          {t(
+            'Written as featureGates: [flowControl] in the config; the scheduler uses its default priority bands and saturation detector. Tune them with a custom config.'
+          )}
+        </Typography>
+      )}
+      {reported && (
+        <Typography variant="caption" color="text.secondary" component="div">
+          {t('KServe reports flow control of the running scheduler as {{state}}.', {
+            state: reported,
+          })}
+        </Typography>
+      )}
+    </Box>
+  );
+}
+
 /** Settings of the llm-d scheduler, shown when the routing uses it. */
 export function SchedulerPanel(props: StepProps) {
   const { form, update, errors, discovery, features, scheduler } = props;
@@ -214,13 +272,16 @@ export function SchedulerPanel(props: StepProps) {
   };
 
   const pick = (id: SchedulerStrategy) => {
+    // Flow control stays on only for the configs the wizard writes.
+    const flow = flowControlAvailability(id).ok ? {} : { flowControl: false };
     if (id === 'precise') {
       update({
         schedulerStrategy: id,
         extraArgs: withPreciseArgs(form.extraArgs, form.servedModelName, form.eppVersion),
+        ...flow,
       });
     } else {
-      update({ schedulerStrategy: id });
+      update({ schedulerStrategy: id, ...flow });
     }
   };
 
@@ -336,6 +397,8 @@ export function SchedulerPanel(props: StepProps) {
           {form.schedulerStrategy === 'configMap' && <ConfigMapFields {...props} />}
           {form.schedulerStrategy === 'custom' && <CustomConfigField {...props} />}
 
+          <FlowControlField {...props} />
+
           <TextField
             sx={{ width: 240 }}
             type="number"
@@ -391,6 +454,8 @@ export function SchedulerPanel(props: StepProps) {
           </Box>
         </>
       )}
+
+      <PriorityClasses {...props} />
     </Box>
   );
 }

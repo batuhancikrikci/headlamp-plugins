@@ -2,6 +2,8 @@ import {
   buildObjects,
   defaultForm,
   DeployForm,
+  describeScheduler,
+  endpointOf,
   suggestName,
   suggestServedName,
   totalGpus,
@@ -200,6 +202,49 @@ describe('LLMInferenceService generation', () => {
     const [llm] = buildObjects(form({ schedulerStrategy: 'precise', eppVersion: '0.10.0' }), V);
     const env = (llm.spec as Record<string, any>).template.containers[0].env;
     expect(env.map((e: { name: string }) => e.name)).toEqual(['POD_IP', 'PYTHONHASHSEED']);
+  });
+
+  it('writes flow control into the template configs only', () => {
+    const [llm] = buildObjects(
+      form({ schedulerStrategy: 'load', eppVersion: '1.0.0', flowControl: true }),
+      V
+    );
+    expect((llm.spec as Record<string, any>).router.scheduler.config.inline.featureGates).toEqual([
+      'flowControl',
+    ]);
+    expect(describeScheduler(form({ schedulerStrategy: 'load', flowControl: true }))).toBe(
+      'Least busy server, flow control'
+    );
+    const [plain] = buildObjects(form({ flowControl: true }), V);
+    expect((plain.spec as Record<string, any>).router.scheduler).toEqual({});
+  });
+
+  it('creates the priority classes after the service, owned by it', () => {
+    const versions = { ...V, objective: 'llm-d.ai/v1' };
+    expect(buildObjects(form({ priorityClasses: true }), V)).toHaveLength(1);
+    const objects = buildObjects(form({ priorityClasses: true }), versions);
+    expect(objects.map(o => o.kind)).toEqual([
+      'LLMInferenceService',
+      'InferenceObjective',
+      'InferenceObjective',
+      'InferenceObjective',
+    ]);
+    expect(endpointOf(objects)).toBe(objects[0]);
+    const [, critical] = objects;
+    expect(critical.metadata.ownerReferences).toEqual([
+      { apiVersion: V.llm, kind: 'LLMInferenceService', name: objects[0].metadata.name },
+    ]);
+    expect((critical.spec as Record<string, any>).poolRefs[0].name).toBe(
+      `${objects[0].metadata.name}-inference-pool`
+    );
+    const shared = buildObjects(
+      form({ priorityClasses: true, schedulerPool: 'shared' }),
+      versions
+    )[1];
+    expect((shared.spec as Record<string, any>).poolRefs[0].name).toBe('shared');
+    expect(buildObjects(form({ priorityClasses: true, routing: 'route' }), versions)).toHaveLength(
+      1
+    );
   });
 
   it('validates the llm-d scheduler settings', () => {

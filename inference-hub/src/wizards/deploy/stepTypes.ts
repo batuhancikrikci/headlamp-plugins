@@ -1,6 +1,7 @@
 import { Discovery } from '../../api/discovery';
 import { KServeFeatures } from '../../resources/kserveFeatures';
 import { SchedulerEnv } from '../../resources/scheduler';
+import { KubeJson } from '../../resources/types';
 import { DeployForm, Errors } from './deployModel';
 
 export interface StepProps {
@@ -15,6 +16,8 @@ export interface StepProps {
   scheduler: SchedulerEnv & { loading: boolean };
   /** Set when an existing endpoint is edited: its identity and kind cannot change. */
   editing?: EditingEndpoint;
+  /** The live object being edited. */
+  live?: KubeJson;
 }
 
 export interface EditingEndpoint {

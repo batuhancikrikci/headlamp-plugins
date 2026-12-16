@@ -18,6 +18,7 @@ import { useLivePath, useResourceList } from '../../hooks/useLive';
 import { useSchedulerEnv } from '../../hooks/useSchedulerEnv';
 import { RESOURCES } from '../../resources/definitions';
 import { EndpointSlug } from '../../resources/endpoint';
+import { PRIORITY_CLASSES } from '../../resources/priorityClasses';
 import { KubeJson } from '../../resources/types';
 import { endpointUrl } from '../../routes';
 import {
@@ -26,6 +27,7 @@ import {
   DeployForm,
   describeAutoscaler,
   describeScheduler,
+  endpointOf,
   Errors,
   StepId,
   STEPS,
@@ -105,6 +107,13 @@ function Summary({ form }: { form: DeployForm }) {
           hide: form.mode !== 'llm' || form.routing !== 'scheduler',
         },
         {
+          name: t('Priority classes'),
+          value: PRIORITY_CLASSES.map(c =>
+            t('{{title}} ({{priority}})', { title: t(c.title), priority: c.priority })
+          ).join(', '),
+          hide: form.mode !== 'llm' || form.routing !== 'scheduler' || !form.priorityClasses,
+        },
+        {
           name: t('Serving profiles'),
           value: form.profiles.join(', '),
           hide: !form.profiles.length,
@@ -163,10 +172,23 @@ function useBlockedReason(
       ? { verb: 'create', group: cacheLoc.group, resource: 'localmodelcaches' }
       : null
   );
+  const objectiveLoc = locationsOf(discovery, 'inferenceobjectives')[0];
+  const canCreateObjectives = useCan(
+    !editing && form.priorityClasses && objectiveLoc && form.namespace
+      ? {
+          verb: 'create',
+          group: objectiveLoc.group,
+          resource: 'inferenceobjectives',
+          namespace: form.namespace,
+        }
+      : null
+  );
   return canCreate.allowed === false
     ? canCreate.reason
     : form.source === 'custom' && form.addToCatalog && canCreateCache.allowed === false
     ? canCreateCache.reason
+    : form.priorityClasses && canCreateObjectives.allowed === false
+    ? canCreateObjectives.reason
     : undefined;
 }
 
@@ -241,14 +263,16 @@ function Wizard({
     llm: locationsOf(discovery, 'llminferenceservices')[0]?.apiVersion,
     isvc: locationsOf(discovery, 'inferenceservices')[0]?.apiVersion,
     cache: locationsOf(discovery, 'localmodelcaches')[0]?.apiVersion,
+    objective: locationsOf(discovery, 'inferenceobjectives')[0]?.apiVersion,
   };
   const objects = React.useMemo(
     () => (step === 'review' && !edit ? buildObjects(form, versions) : []),
-    [step, form, edit, versions.llm, versions.isvc, versions.cache]
+    [step, form, edit, versions.llm, versions.isvc, versions.cache, versions.objective]
   );
+  const endpoint = endpointOf(objects);
 
-  // The endpoint being built (the last object; a catalog entry may come first).
-  const draft = edit ? edit.live : buildObjects(form, versions).slice(-1)[0];
+  // The endpoint being built (a catalog entry may come before it, priority classes after it).
+  const draft = edit ? edit.live : endpointOf(buildObjects(form, versions));
 
   const blocked = useBlockedReason(discovery, form, !!edit);
 
@@ -281,6 +305,7 @@ function Wizard({
     features,
     scheduler,
     editing: edit ? editingOf(form) : undefined,
+    live: edit?.live,
   };
 
   return (
@@ -342,6 +367,7 @@ function Wizard({
               ) : (
                 <MultiYamlEditor
                   objects={objects}
+                  primary={endpoint ? objects.indexOf(endpoint) : undefined}
                   submitLabel={t('Deploy')}
                   disabledReason={blocked}
                   onCreated={() =>
@@ -436,6 +462,7 @@ function EditForm({
     features,
     scheduler,
     editing: editingOf(form),
+    live: edit.live,
   };
 
   return (

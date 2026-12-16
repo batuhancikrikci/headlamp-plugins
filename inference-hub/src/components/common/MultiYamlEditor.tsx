@@ -8,6 +8,7 @@ import { createObject } from '../../api/mutations';
 import { CRDDocsViewer } from '../../common/docs/CRDDocsViewer';
 import { t } from '../../common/i18n';
 import { useCurrentCluster } from '../../hooks/useCluster';
+import { withOwnerUids } from '../../resources/priorityClasses';
 import { KubeJson } from '../../resources/types';
 import { toYaml } from './YamlEditorDialog';
 
@@ -49,12 +50,15 @@ export function MultiYamlEditor({
   submitLabel,
   onCreated,
   disabledReason,
+  primary,
 }: {
   objects: KubeJson[];
   submitLabel: string;
   onCreated: (created: KubeJson[]) => void;
   /** Blocks creation (e.g. missing permission). */
   disabledReason?: string;
+  /** Index of the main object, documented first (default: the last one). */
+  primary?: number;
 }) {
   const theme = useTheme();
   const cluster = useCurrentCluster();
@@ -74,11 +78,15 @@ export function MultiYamlEditor({
   const parsed = React.useMemo(() => parseMultiYaml(text), [text]);
   // While the YAML is invalid, the documentation keeps showing the generated objects.
   const documentedObjects = parsed.objects.length ? parsed.objects : objects;
-  // The last object is the main one (e.g. the endpoint after its catalog entry).
+  // The main object is the last one unless told otherwise (e.g. the endpoint after its catalog
+  // entry, or before the objects it owns).
   const docIndex = Math.min(selected, documentedObjects.length - 1);
   const documented = documentedObjects[docIndex < 0 ? 0 : docIndex];
 
-  React.useEffect(() => setSelected(Math.max(0, objects.length - 1)), [objects.length]);
+  React.useEffect(
+    () => setSelected(primary ?? Math.max(0, objects.length - 1)),
+    [objects.length, primary]
+  );
 
   const run = async (dryRun: boolean) => {
     setBusy(dryRun ? 'validate' : 'create');
@@ -87,7 +95,8 @@ export function MultiYamlEditor({
     const created: KubeJson[] = [];
     try {
       for (const obj of parsed.objects) {
-        const saved = await createObject(obj, { cluster, dryRun });
+        // Objects owned by one created before them get its uid, which only exists now.
+        const saved = await createObject(withOwnerUids(obj, created), { cluster, dryRun });
         created.push(saved);
         lines.push(
           dryRun

@@ -169,12 +169,63 @@ function preciseConfig(eppVersion: string): Json {
   };
 }
 
-/** The EndpointPickerConfig a template strategy writes; undefined for the other strategies. */
-export function strategyConfig(strategy: SchedulerStrategy, eppVersion?: string): Json | undefined {
+/** Feature gate of flow control (queueing by priority when the pool is saturated). */
+export const FLOW_CONTROL_GATE = 'flowControl';
+
+/**
+ * The EndpointPickerConfig a template strategy writes; undefined for the other strategies. With
+ * flow control the config turns on its feature gate, as KServe's flow control tests do for every
+ * release; the endpoint picker then uses its default priority bands and saturation detector.
+ */
+export function strategyConfig(
+  strategy: SchedulerStrategy,
+  eppVersion?: string,
+  flowControl = false
+): Json | undefined {
   if (!parseVersion(eppVersion)) return undefined;
-  if (strategy === 'load') return loadConfig(eppVersion!);
-  if (strategy === 'precise') return preciseConfig(eppVersion!);
-  return undefined;
+  const config =
+    strategy === 'load'
+      ? loadConfig(eppVersion!)
+      : strategy === 'precise'
+      ? preciseConfig(eppVersion!)
+      : undefined;
+  if (!config || !flowControl) return config;
+  const { apiVersion, kind, ...rest } = config;
+  return { apiVersion, kind, featureGates: [FLOW_CONTROL_GATE], ...rest };
+}
+
+/**
+ * Whether flow control can be switched on for a strategy: the wizard turns it on in the configs
+ * it writes. It is not set with a command line flag, because KServe replaces the whole argument
+ * list of the scheduler container when the service sets one.
+ */
+export function flowControlAvailability(
+  strategy: SchedulerStrategy
+): { ok: true } | { ok: false; reason: string } {
+  if (strategy === 'load' || strategy === 'precise') return { ok: true };
+  if (strategy === 'custom') {
+    return { ok: false, reason: 'Add featureGates: [flowControl] to the config above.' };
+  }
+  if (strategy === 'configMap') {
+    return { ok: false, reason: 'Add featureGates: [flowControl] to the config in the ConfigMap.' };
+  }
+  return {
+    ok: false,
+    reason:
+      "KServe's default config does not turn it on; pick Least busy server or Precise prefix cache.",
+  };
+}
+
+/** Whether the featureGates of an EndpointPickerConfig turn flow control on (the last entry wins). */
+export function configFlowControl(config: unknown): boolean {
+  const gates = (config as Json | undefined)?.featureGates;
+  let on = false;
+  for (const gate of Array.isArray(gates) ? gates : []) {
+    const [name, value] = String(gate).split('=');
+    if (name !== FLOW_CONTROL_GATE) continue;
+    on = value === undefined || value.trim().toLowerCase() === 'true';
+  }
+  return on;
 }
 
 function canonical(value: unknown): string {
@@ -199,6 +250,8 @@ export function recognizeStrategy(config: Json | undefined): {
   strategy: SchedulerStrategy;
   configMap?: { name: string; key: string };
   yaml?: string;
+  /** The inline config turns flow control on. */
+  flowControl?: boolean;
 } {
   if (config?.ref?.name) {
     return {
@@ -212,11 +265,19 @@ export function recognizeStrategy(config: Json | undefined): {
   for (const strategy of ['load', 'precise'] as const) {
     for (const release of TEMPLATE_RELEASES) {
       for (const version of [release, '1.1.0']) {
-        if (text === canonical(strategyConfig(strategy, version))) return { strategy };
+        for (const flowControl of [false, true]) {
+          if (text === canonical(strategyConfig(strategy, version, flowControl))) {
+            return { strategy, flowControl };
+          }
+        }
       }
     }
   }
-  return { strategy: 'custom', yaml: yaml.dump(inline, { noRefs: true, lineWidth: -1 }) };
+  return {
+    strategy: 'custom',
+    yaml: yaml.dump(inline, { noRefs: true, lineWidth: -1 }),
+    flowControl: configFlowControl(inline),
+  };
 }
 
 /** Plugins removed from (or renamed in) the llm-d router, with the release that dropped them. */
@@ -317,7 +378,7 @@ export function lintEppConfig(text: string, eppVersion?: string): EppLint {
     }
   }
   const gates = Array.isArray(cfg.featureGates) ? (cfg.featureGates as unknown[]) : [];
-  if (cfg.flowControl && !gates.some(g => String(g).split('=')[0] === 'flowControl')) {
+  if (cfg.flowControl && !gates.some(g => String(g).split('=')[0] === FLOW_CONTROL_GATE)) {
     errors.push('flowControl needs featureGates: [flowControl].');
   }
   return { errors, warnings, value: errors.length ? undefined : cfg };

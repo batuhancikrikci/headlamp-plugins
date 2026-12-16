@@ -1,10 +1,22 @@
 import { Icon } from '@iconify/react';
-import { Alert, Box, Button, IconButton, TextField, Tooltip, Typography } from '@mui/material';
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  IconButton,
+  TextField,
+  Tooltip,
+  Typography,
+} from '@mui/material';
 import React from 'react';
+import { getCachedDiscovery } from '../../api/discovery';
 import { ChatTarget } from '../../api/openai';
 import { HeaderRow, useHeaderRows } from '../../api/requestHeaders';
 import { t } from '../../common/i18n';
+import { useCurrentCluster } from '../../hooks/useCluster';
 import { useResourceList } from '../../hooks/useLive';
+import { useSchedulerEnv } from '../../hooks/useSchedulerEnv';
 import {
   authHints,
   gatewayController,
@@ -12,7 +24,70 @@ import {
   implementationName,
   readsEnvoyPolicies,
 } from '../../resources/gatewayTargets';
+import { ObjectiveJson, objectiveTargetsPool } from '../../resources/inference';
+import { kservePoolName, objectiveHeader } from '../../resources/priorityClasses';
 import { KubeJson } from '../../resources/types';
+
+const OBJECTIVE_HEADERS = ['x-llm-d-inference-objective', 'x-gateway-inference-objective'];
+
+/**
+ * Priority classes (InferenceObjectives) of the pool KServe creates for the endpoint: picking one
+ * sends the header the llm-d scheduler reads. Shown only when the pool has objectives.
+ */
+function PriorityClassPicker({
+  endpointId,
+  rows,
+  setRows,
+  disabled,
+}: {
+  endpointId: string;
+  rows: HeaderRow[];
+  setRows: (rows: HeaderRow[]) => void;
+  disabled?: boolean;
+}) {
+  const [slug, namespace, name] = endpointId.split('/');
+  const llm = slug === 'llm' && !!namespace && !!name;
+  const cluster = useCurrentCluster();
+  const scheduler = useSchedulerEnv(llm ? getCachedDiscovery(cluster) : undefined);
+  const objectives = useResourceList<ObjectiveJson>(
+    'inferenceobjectives',
+    llm ? { namespace } : null,
+    60000
+  );
+  if (!llm) return null;
+  const pool = kservePoolName(name);
+  const ofPool = objectives.items
+    .filter(o => objectiveTargetsPool(o, { name: pool, namespace }))
+    .sort((a, b) => (b.spec?.priority ?? 0) - (a.spec?.priority ?? 0));
+  if (!ofPool.length) return null;
+  const header = objectiveHeader(scheduler.eppVersion);
+  const isObjectiveRow = (r: HeaderRow) => OBJECTIVE_HEADERS.includes(r.name.trim().toLowerCase());
+  const current = rows.find(isObjectiveRow)?.value;
+  const pick = (objective: string) => {
+    const others = rows.filter(r => !isObjectiveRow(r));
+    setRows(objective === current ? others : [...others, { name: header, value: objective }]);
+  };
+  return (
+    <Box>
+      <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 0.5 }}>
+        {t('Priority class of the requests (header {{header}}):', { header })}
+      </Typography>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
+        {ofPool.map(o => (
+          <Chip
+            key={o.metadata.name}
+            size="small"
+            disabled={disabled}
+            color={current === o.metadata.name ? 'primary' : 'default'}
+            variant={current === o.metadata.name ? 'filled' : 'outlined'}
+            label={`${o.metadata.name} (${o.spec?.priority ?? 0})`}
+            onClick={() => pick(o.metadata.name)}
+          />
+        ))}
+      </Box>
+    </Box>
+  );
+}
 
 function HeaderRowField({
   row,
@@ -170,6 +245,14 @@ export function GatewayAccess({ target, disabled }: { target?: ChatTarget; disab
             { name: implementation }
           )}
         </Typography>
+      )}
+      {via.source === 'kserve' && (
+        <PriorityClassPicker
+          endpointId={via.endpointId}
+          rows={rows}
+          setRows={setRows}
+          disabled={disabled}
+        />
       )}
       {rows.map((row, index) => (
         <HeaderRowField

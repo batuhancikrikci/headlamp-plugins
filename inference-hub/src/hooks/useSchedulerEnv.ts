@@ -10,7 +10,7 @@ import { useResourceList } from './useLive';
  * they cannot be listed.
  */
 export function useSchedulerEnv(
-  discovery: Discovery,
+  discovery: Discovery | undefined,
   service?: KubeJson
 ): SchedulerEnv & { loading: boolean } {
   const configs = useResourceList<KubeJson>(

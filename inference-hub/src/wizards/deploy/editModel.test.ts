@@ -364,6 +364,24 @@ describe('applyFormToEndpoint', () => {
     });
   });
 
+  it('reads and switches flow control of a template config', () => {
+    const live = liveLlm();
+    (live.spec as Record<string, any>).router.scheduler = {};
+    const on = edited(live, { schedulerStrategy: 'load', eppVersion: '0.10.0', flowControl: true })
+      .spec as Record<string, any>;
+    expect(on.router.scheduler.config.inline.featureGates).toEqual(['flowControl']);
+    const read = formFromEndpoint({ ...live, spec: on }, 'LLMInferenceService').form;
+    expect(read).toMatchObject({ schedulerStrategy: 'load', flowControl: true });
+    const off = edited({ ...live, spec: on }, { flowControl: false, eppVersion: '0.10.0' })
+      .spec as Record<string, any>;
+    expect(off.router.scheduler.config.inline.featureGates).toBeUndefined();
+    // Without the release the config cannot be written again, so the switch is refused.
+    const { form: unknown } = formFromEndpoint({ ...live, spec: on }, 'LLMInferenceService');
+    expect(validateStep('serving', { ...unknown, flowControl: false }, unknown)).toHaveProperty(
+      'flowControl'
+    );
+  });
+
   it('adds the precise routing environment once', () => {
     const live = liveLlm();
     (live.spec as Record<string, any>).router.scheduler = {};

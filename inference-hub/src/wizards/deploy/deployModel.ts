@@ -9,6 +9,7 @@ import {
   strategyConfig,
 } from '../../resources/eppConfig';
 import { ScalingActuator } from '../../resources/kserveFeatures';
+import { kservePoolName, priorityObjectives } from '../../resources/priorityClasses';
 import { KubeJson } from '../../resources/types';
 import { shellWords } from '../../utils/args';
 import { uriScheme } from '../../utils/modelInfo';
@@ -62,6 +63,10 @@ export interface DeployForm {
   schedulerMemory: string;
   /** llm-d router release KServe deploys (detected, not edited): templates are written for it. */
   eppVersion: string;
+  /** Flow control in the config of a template strategy: queue requests by priority. */
+  flowControl: boolean;
+  /** Create the Critical / Standard / Batch InferenceObjectives with the service (new only). */
+  priorityClasses: boolean;
   profiles: string[];
   prefillDecode: boolean;
   prefillReplicas: number;
@@ -117,6 +122,8 @@ export function defaultForm(namespace: string): DeployForm {
     schedulerCpu: '',
     schedulerMemory: '',
     eppVersion: '',
+    flowControl: false,
+    priorityClasses: false,
     profiles: [],
     prefillDecode: false,
     prefillReplicas: 1,
@@ -152,6 +159,7 @@ export const SCHEDULER_KEYS = [
   'schedulerPool',
   'schedulerCpu',
   'schedulerMemory',
+  'flowControl',
 ] as const;
 
 /** Form fields of the LLMInferenceService autoscaler (besides the replica range). */
@@ -321,6 +329,8 @@ function schedulerErrors(form: DeployForm): Errors {
         'This strategy has no prefill and decode profiles; pick another one for the split.';
     } else if (!strategyConfig(form.schedulerStrategy, form.eppVersion)) {
       e.schedulerStrategy = 'The llm-d router version is unknown; pick another strategy.';
+      // Switching flow control writes the config again, which needs the release.
+      e.flowControl = 'The llm-d router version is unknown, so the config cannot be written.';
     }
   }
   if (!Number.isInteger(form.schedulerReplicas) || form.schedulerReplicas < 0) {
@@ -339,6 +349,8 @@ export interface ApiVersions {
   llm?: string;
   isvc?: string;
   cache?: string;
+  /** InferenceObjective (priority classes). */
+  objective?: string;
 }
 
 export function resources(form: DeployForm) {
@@ -379,7 +391,7 @@ export function schedulerConfigFor(form: DeployForm): Record<string, unknown> | 
   switch (form.schedulerStrategy) {
     case 'load':
     case 'precise': {
-      const inline = strategyConfig(form.schedulerStrategy, form.eppVersion);
+      const inline = strategyConfig(form.schedulerStrategy, form.eppVersion, form.flowControl);
       return inline ? { inline } : undefined;
     }
     case 'configMap':
@@ -483,6 +495,15 @@ const STRATEGY_LABELS: Record<SchedulerStrategy, string> = {
   custom: 'Custom config',
 };
 
+/** The config the scheduler gets from the form turns flow control on. */
+export function usesFlowControl(form: DeployForm): boolean {
+  return (
+    form.flowControl &&
+    !form.schedulerPool &&
+    (form.schedulerStrategy === 'load' || form.schedulerStrategy === 'precise')
+  );
+}
+
 /** The scheduler settings in words, for summaries. */
 export function describeScheduler(form: DeployForm): string {
   if (form.schedulerPool) return `Existing InferencePool ${form.schedulerPool}`;
@@ -491,6 +512,7 @@ export function describeScheduler(form: DeployForm): string {
       ? `${STRATEGY_LABELS.configMap} (${form.schedulerConfigMap}/${form.schedulerConfigKey})`
       : STRATEGY_LABELS[form.schedulerStrategy],
   ];
+  if (usesFlowControl(form)) parts.push('flow control');
   if (form.schedulerReplicas > 0) parts.push(`${form.schedulerReplicas} replica(s)`);
   if (form.schedulerCpu || form.schedulerMemory) {
     parts.push([form.schedulerCpu, form.schedulerMemory].filter(Boolean).join(' / '));
@@ -596,7 +618,36 @@ export function buildObjects(form: DeployForm, versions: ApiVersions): KubeJson[
     objects.push(buildLLMInferenceService(form, versions.llm));
   if (form.mode === 'isvc' && versions.isvc)
     objects.push(buildInferenceService(form, versions.isvc));
+  objects.push(...buildPriorityObjectives(form, versions));
   return objects;
+}
+
+/** The endpoint among the objects the wizard creates. */
+export function endpointOf(objects: KubeJson[]): KubeJson | undefined {
+  return objects.find(o => o.kind === 'LLMInferenceService' || o.kind === 'InferenceService');
+}
+
+/**
+ * The priority class InferenceObjectives of a new service, after it so they can be owned by it
+ * (the editor fills in the owner's uid once the service exists).
+ */
+export function buildPriorityObjectives(form: DeployForm, versions: ApiVersions): KubeJson[] {
+  if (
+    form.mode !== 'llm' ||
+    form.routing !== 'scheduler' ||
+    !form.priorityClasses ||
+    !versions.llm ||
+    !versions.objective
+  ) {
+    return [];
+  }
+  return priorityObjectives({
+    name: form.name,
+    namespace: form.namespace,
+    objectiveApiVersion: versions.objective,
+    poolName: form.schedulerPool || kservePoolName(form.name),
+    owner: { apiVersion: versions.llm, kind: 'LLMInferenceService', name: form.name },
+  });
 }
 
 /** Total GPUs of one deployment: decode/primary replicas plus prefill replicas. */

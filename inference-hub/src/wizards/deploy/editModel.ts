@@ -198,6 +198,10 @@ function schedulerFields(scheduler: Json): Partial<DeployForm> {
     schedulerPool: scheduler.pool?.ref?.name || '',
     schedulerCpu: main?.resources?.requests?.cpu || '',
     schedulerMemory: main?.resources?.requests?.memory || '',
+    // The switch only covers the configs the wizard writes; others keep their own featureGates.
+    flowControl:
+      (recognized.strategy === 'load' || recognized.strategy === 'precise') &&
+      !!recognized.flowControl,
   };
 }
 
@@ -265,7 +269,8 @@ function applyScheduler(scheduler: Json, original: DeployForm, form: DeployForm)
       'schedulerStrategy',
       'schedulerConfigMap',
       'schedulerConfigKey',
-      'schedulerConfigYaml'
+      'schedulerConfigYaml',
+      'flowControl'
     )
   ) {
     setOrDelete(scheduler, 'config', schedulerConfigFor(form));
