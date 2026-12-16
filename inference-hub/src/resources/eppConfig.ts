@@ -1,0 +1,360 @@
+/**
+ * EndpointPickerConfig of the llm-d scheduler: the routing strategies the wizard offers, written
+ * for the llm-d router release KServe deploys, and checks for a config typed by hand.
+ *
+ * The config format and plugin names change between releases and the endpoint picker refuses to
+ * start on a config it does not know, so every template here follows the configs KServe ships
+ * and tests for that release:
+ * - llm-d router 0.9 (KServe 0.20): precise prefix cache routing is one plugin
+ *   (precise-prefix-cache-scorer) that listens for the KV events of the vLLM pods;
+ * - 0.10 and later (KServe 0.21+): a token producer, a precise prefix cache producer that
+ *   discovers the pods, and the prefix cache scorer; KServe deploys the standalone tokenizer the
+ *   token producer needs. 1.0 moves the config to apiVersion llm-d.ai/v1.
+ */
+import * as yaml from 'js-yaml';
+import { parseArgEntries, serializeArgs } from '../utils/args';
+import { parseVersion, versionAtLeast } from './scheduler';
+
+type Json = Record<string, any>;
+
+/**
+ * How the scheduler picks a model server:
+ * - default: KServe's own config for its release (nothing is written);
+ * - load: the least busy server, without prefix cache affinity;
+ * - precise: the server that holds the longest cached prefix of the prompt, from the KV events
+ *   vLLM publishes;
+ * - configMap: an EndpointPickerConfig kept in a ConfigMap;
+ * - custom: an EndpointPickerConfig typed in the wizard.
+ */
+export type SchedulerStrategy = 'default' | 'load' | 'precise' | 'configMap' | 'custom';
+
+export const EPP_KIND = 'EndpointPickerConfig';
+
+/** vLLM KV cache block size and hash seed shared by vLLM and precise prefix cache routing. */
+export const PRECISE_BLOCK_SIZE = 64;
+export const PRECISE_HASH_SEED = '42';
+/** Port of the vLLM KV event publisher. */
+const KV_EVENTS_PORT = 5557;
+
+/** apiVersion of an EndpointPickerConfig for a llm-d router release. */
+export function eppApiVersion(eppVersion?: string): string {
+  return versionAtLeast(eppVersion, '1.0.0') ? 'llm-d.ai/v1' : 'llm-d.ai/v1alpha1';
+}
+
+/** Releases whose configs the templates are written for (oldest first). */
+const TEMPLATE_RELEASES = ['0.9.0', '0.10.0', '1.0.0'];
+
+export interface StrategyContext {
+  /** llm-d router release KServe deploys. */
+  eppVersion?: string;
+  /** KServe deploys the standalone tokenizer of the token producer (0.21 and later). */
+  tokenizer: boolean;
+  prefillDecode: boolean;
+}
+
+/** Whether a strategy can be used, and why not. */
+export function strategyAvailability(
+  strategy: SchedulerStrategy,
+  ctx: StrategyContext
+): { ok: true } | { ok: false; reason: string } {
+  if (strategy === 'default' || strategy === 'configMap' || strategy === 'custom') {
+    return { ok: true };
+  }
+  if (ctx.prefillDecode) {
+    return {
+      ok: false,
+      reason: 'Not with the prefill/decode split: it needs separate prefill and decode profiles.',
+    };
+  }
+  if (!parseVersion(ctx.eppVersion)) {
+    return { ok: false, reason: 'Needs the llm-d router version, which could not be read.' };
+  }
+  if (!versionAtLeast(ctx.eppVersion, '0.9.0')) {
+    return { ok: false, reason: 'Needs llm-d router 0.9 or later.' };
+  }
+  if (strategy === 'precise' && versionAtLeast(ctx.eppVersion, '0.10.0') && !ctx.tokenizer) {
+    return {
+      ok: false,
+      reason: 'Needs a KServe release that deploys the standalone tokenizer (0.21 or later).',
+    };
+  }
+  return { ok: true };
+}
+
+const scorer = (pluginRef: string, weight?: number) =>
+  weight === undefined ? { pluginRef } : { pluginRef, weight };
+
+/** EndpointPickerConfig of the load-only strategy: the least busy server. */
+function loadConfig(eppVersion: string): Json {
+  return {
+    apiVersion: eppApiVersion(eppVersion),
+    kind: EPP_KIND,
+    plugins: [
+      { type: 'single-profile-handler' },
+      { type: 'active-request-scorer' },
+      { type: 'max-score-picker' },
+    ],
+    schedulingProfiles: [
+      {
+        name: 'default',
+        plugins: [scorer('active-request-scorer'), scorer('max-score-picker')],
+      },
+    ],
+  };
+}
+
+/**
+ * EndpointPickerConfig of precise prefix cache routing, with the load scorers KServe's sample
+ * for the release puts next to it.
+ */
+function preciseConfig(eppVersion: string): Json {
+  const load = [
+    { type: 'kv-cache-utilization-scorer' },
+    { type: 'queue-scorer' },
+    { type: 'active-request-scorer' },
+    { type: 'max-score-picker' },
+  ];
+  const loadRefs = [
+    scorer('kv-cache-utilization-scorer', 2),
+    scorer('queue-scorer', 2),
+    scorer('active-request-scorer', 3),
+    scorer('max-score-picker'),
+  ];
+  if (!versionAtLeast(eppVersion, '0.10.0')) {
+    return {
+      apiVersion: eppApiVersion(eppVersion),
+      kind: EPP_KIND,
+      plugins: [
+        { type: 'single-profile-handler' },
+        {
+          type: 'precise-prefix-cache-scorer',
+          parameters: {
+            tokenProcessorConfig: { blockSize: PRECISE_BLOCK_SIZE, hashSeed: PRECISE_HASH_SEED },
+            kvEventsConfig: { zmqEndpoint: `tcp://*:${KV_EVENTS_PORT}` },
+          },
+        },
+        ...load,
+      ],
+      schedulingProfiles: [
+        { name: 'default', plugins: [scorer('precise-prefix-cache-scorer', 3), ...loadRefs] },
+      ],
+    };
+  }
+  return {
+    apiVersion: eppApiVersion(eppVersion),
+    kind: EPP_KIND,
+    plugins: [
+      { type: 'single-profile-handler' },
+      { type: 'token-producer' },
+      {
+        type: 'precise-prefix-cache-producer',
+        parameters: {
+          tokenProcessorConfig: { blockSize: PRECISE_BLOCK_SIZE },
+          kvEventsConfig: {
+            topicFilter: 'kv@',
+            discoverPods: true,
+            podDiscoveryConfig: { socketPort: KV_EVENTS_PORT },
+          },
+        },
+      },
+      {
+        type: 'prefix-cache-scorer',
+        parameters: { prefixMatchInfoProducerName: 'precise-prefix-cache-producer' },
+      },
+      ...load,
+    ],
+    schedulingProfiles: [
+      { name: 'default', plugins: [scorer('prefix-cache-scorer', 3), ...loadRefs] },
+    ],
+  };
+}
+
+/** The EndpointPickerConfig a template strategy writes; undefined for the other strategies. */
+export function strategyConfig(strategy: SchedulerStrategy, eppVersion?: string): Json | undefined {
+  if (!parseVersion(eppVersion)) return undefined;
+  if (strategy === 'load') return loadConfig(eppVersion!);
+  if (strategy === 'precise') return preciseConfig(eppVersion!);
+  return undefined;
+}
+
+function canonical(value: unknown): string {
+  const sort = (v: unknown): unknown =>
+    Array.isArray(v)
+      ? v.map(sort)
+      : v && typeof v === 'object'
+      ? Object.fromEntries(
+          Object.keys(v as Json)
+            .sort()
+            .map(k => [k, sort((v as Json)[k])])
+        )
+      : v;
+  return JSON.stringify(sort(value));
+}
+
+/**
+ * The strategy of spec.router.scheduler.config of a live service: a template the wizard writes
+ * (for any release), a ConfigMap reference, another inline config, or none (KServe's default).
+ */
+export function recognizeStrategy(config: Json | undefined): {
+  strategy: SchedulerStrategy;
+  configMap?: { name: string; key: string };
+  yaml?: string;
+} {
+  if (config?.ref?.name) {
+    return {
+      strategy: 'configMap',
+      configMap: { name: config.ref.name, key: config.ref.key || '' },
+    };
+  }
+  const inline = config?.inline;
+  if (!inline || typeof inline !== 'object') return { strategy: 'default' };
+  const text = canonical(inline);
+  for (const strategy of ['load', 'precise'] as const) {
+    for (const release of TEMPLATE_RELEASES) {
+      for (const version of [release, '1.1.0']) {
+        if (text === canonical(strategyConfig(strategy, version))) return { strategy };
+      }
+    }
+  }
+  return { strategy: 'custom', yaml: yaml.dump(inline, { noRefs: true, lineWidth: -1 }) };
+}
+
+/** Plugins removed from (or renamed in) the llm-d router, with the release that dropped them. */
+const REMOVED_PLUGINS: Record<string, string> = {
+  'active-request-filter': '0.10.0',
+  'precise-prefix-cache-scorer': '0.11.0',
+  'pd-profile-handler': '0.11.0',
+  'prefill-header-handler': '0.11.0',
+  'disagg-headers-handler': '0.11.0',
+  'by-label': '0.11.0',
+  'by-label-selector': '0.11.0',
+  tokenizer: '0.11.0',
+  'data-parallel-profile-handler': '1.0.0',
+};
+/** Removals KServe migrates itself when it renders the config. */
+const MIGRATED_BY_KSERVE = new Set([
+  'precise-prefix-cache-scorer',
+  'pd-profile-handler',
+  'prefill-header-handler',
+  'disagg-headers-handler',
+]);
+
+export interface EppLint {
+  errors: string[];
+  warnings: string[];
+  value?: Json;
+}
+
+/** Checks an EndpointPickerConfig typed by hand against the llm-d router release. */
+export function lintEppConfig(text: string, eppVersion?: string): EppLint {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  if (!text.trim()) return { errors: ['Enter an EndpointPickerConfig.'], warnings };
+  let value: unknown;
+  try {
+    value = yaml.load(text);
+  } catch (err) {
+    return { errors: [(err as Error).message.split('\n')[0]], warnings };
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return { errors: ['The config must be a YAML mapping.'], warnings };
+  }
+  const cfg = value as Json;
+  if (cfg.kind !== EPP_KIND) errors.push(`kind must be ${EPP_KIND}.`);
+  const apiVersion = String(cfg.apiVersion || '');
+  if (
+    !['llm-d.ai/v1', 'llm-d.ai/v1alpha1', 'inference.networking.x-k8s.io/v1alpha1'].includes(
+      apiVersion
+    )
+  ) {
+    errors.push(
+      'apiVersion must be llm-d.ai/v1, llm-d.ai/v1alpha1 or inference.networking.x-k8s.io/v1alpha1.'
+    );
+  } else if (
+    apiVersion === 'llm-d.ai/v1' &&
+    parseVersion(eppVersion) &&
+    !versionAtLeast(eppVersion, '1.0.0')
+  ) {
+    errors.push(
+      `apiVersion llm-d.ai/v1 needs llm-d router 1.0 or later (KServe deploys ${eppVersion}).`
+    );
+  }
+  const plugins = Array.isArray(cfg.plugins) ? (cfg.plugins as Json[]) : [];
+  if (cfg.plugins !== undefined && !Array.isArray(cfg.plugins))
+    errors.push('plugins must be a list.');
+  const names = new Set<string>();
+  for (const [i, plugin] of plugins.entries()) {
+    if (!plugin || typeof plugin.type !== 'string' || !plugin.type) {
+      errors.push(`plugins[${i}] has no type.`);
+      continue;
+    }
+    names.add(plugin.name || plugin.type);
+    const removedIn = REMOVED_PLUGINS[plugin.type];
+    if (removedIn && versionAtLeast(eppVersion, removedIn)) {
+      (MIGRATED_BY_KSERVE.has(plugin.type) ? warnings : errors).push(
+        MIGRATED_BY_KSERVE.has(plugin.type)
+          ? `${plugin.type} was removed in llm-d router ${removedIn}; KServe rewrites it to its replacement.`
+          : `${plugin.type} was removed in llm-d router ${removedIn}.`
+      );
+    }
+  }
+  const handlers = plugins.filter(
+    p => typeof p?.type === 'string' && p.type.endsWith('-profile-handler')
+  );
+  if (handlers.length > 1) errors.push('Only one profile handler is allowed.');
+  const profiles = cfg.schedulingProfiles;
+  if (profiles !== undefined && !Array.isArray(profiles)) {
+    errors.push('schedulingProfiles must be a list.');
+  } else {
+    for (const profile of (profiles || []) as Json[]) {
+      for (const entry of (profile?.plugins || []) as Json[]) {
+        if (entry?.pluginRef && !names.has(entry.pluginRef)) {
+          errors.push(
+            `Profile ${profile.name || '?'} refers to ${entry.pluginRef}, which is not in plugins.`
+          );
+        }
+      }
+    }
+  }
+  const gates = Array.isArray(cfg.featureGates) ? (cfg.featureGates as unknown[]) : [];
+  if (cfg.flowControl && !gates.some(g => String(g).split('=')[0] === 'flowControl')) {
+    errors.push('flowControl needs featureGates: [flowControl].');
+  }
+  return { errors, warnings, value: errors.length ? undefined : cfg };
+}
+
+/** The vLLM flags precise prefix cache routing depends on. */
+const PRECISE_FLAGS = ['--prefix-caching-hash-algo', '--block-size', '--kv-events-config'];
+
+/**
+ * vLLM arguments that publish the KV cache events the scheduler indexes, merged into the extra
+ * arguments (replacing earlier values of the same flags). The event topic carries the pod IP;
+ * the value is double-quoted so the shell of KServe's preset puts the pod IP in when it starts
+ * vLLM. On llm-d router 0.9 vLLM sends the events to the scheduler, later releases let the
+ * scheduler connect to each pod.
+ */
+export function withPreciseArgs(extraArgs: string, model: string, eppVersion?: string): string {
+  const endpoint = versionAtLeast(eppVersion, '0.10.0')
+    ? `tcp://*:${KV_EVENTS_PORT}`
+    : `tcp://{{ ChildName .ObjectMeta.Name \`-epp-service\` }}:${KV_EVENTS_PORT}`;
+  const events = `{\\"enable_kv_cache_events\\":true,\\"publisher\\":\\"zmq\\",\\"endpoint\\":\\"${endpoint}\\",\\"topic\\":\\"kv@\${POD_IP}@${model}\\"}`;
+  const kept = parseArgEntries(extraArgs).filter(entry => {
+    const flag = entry.words[0]?.split('=')[0].replace(/_/g, '-');
+    return !PRECISE_FLAGS.includes(flag);
+  });
+  return serializeArgs([
+    ...kept,
+    { words: ['--prefix-caching-hash-algo', 'sha256_cbor'] },
+    { words: ['--block-size', String(PRECISE_BLOCK_SIZE)] },
+    { words: ['--kv-events-config'], raw: `--kv-events-config "${events}"` },
+  ]);
+}
+
+/** Environment the precise prefix cache arguments read: the pod IP and a fixed hash seed. */
+export const PRECISE_ENV = [
+  {
+    name: 'POD_IP',
+    valueFrom: { fieldRef: { apiVersion: 'v1', fieldPath: 'status.podIP' } },
+  },
+  { name: 'PYTHONHASHSEED', value: PRECISE_HASH_SEED },
+];

@@ -8,6 +8,7 @@
  * form writes back the same object.
  */
 import { ContainerSpec, EndpointKind, STOP_ANNOTATION } from '../../resources/endpoint';
+import { PRECISE_ENV, recognizeStrategy } from '../../resources/eppConfig';
 import { KubeJson } from '../../resources/types';
 import { shellJoin, shellWords } from '../../utils/args';
 import { decodeLoadQuery } from '../../utils/sweep';
@@ -16,11 +17,15 @@ import {
   defaultForm,
   DeployForm,
   describeAutoscaler,
+  describeScheduler,
   IsvcDeploymentMode,
   loadTrigger,
   prefillSpec,
   routerFor,
   RoutingMode,
+  SCHEDULER_KEYS,
+  schedulerConfigFor,
+  usesPreciseRouting,
 } from './deployModel';
 
 type Json = Record<string, any>;
@@ -144,8 +149,10 @@ function llmSource(obj: KubeJson, catalog: CatalogRef[]): EditSource {
   if (gatewayRefs.length > 1) {
     notes.push('Only the first gateway is shown; changing it replaces all gateway references.');
   }
-  if (router.ingress || Object.keys(asObject(router.scheduler)).length || router.route?.http) {
-    notes.push('Custom router settings are kept unless you change the routing mode.');
+  const scheduler = asObject(router.scheduler);
+  Object.assign(form, schedulerFields(scheduler));
+  if (router.ingress || router.route?.http || schedulerHasOtherSettings(scheduler)) {
+    notes.push('Other router and scheduler settings are kept unless you change the routing mode.');
   }
   const containers = (template.containers || []) as ContainerSpec[];
   if (containers.length > 1) notes.push('Other containers of the pod template are kept.');
@@ -176,6 +183,112 @@ function llmSource(obj: KubeJson, catalog: CatalogRef[]): EditSource {
   if (spec.scaling?.wva) notes.push('Workload variant autoscaler settings are kept.');
   if (form.customScaling) notes.push('The KEDA triggers of spec.scaling.keda are kept.');
   return { form, notes };
+}
+
+/** Scheduler fields of the form from spec.router.scheduler of a live LLMInferenceService. */
+function schedulerFields(scheduler: Json): Partial<DeployForm> {
+  const recognized = recognizeStrategy(scheduler.config);
+  const main = mainContainer(scheduler.template);
+  return {
+    schedulerStrategy: recognized.strategy,
+    schedulerConfigMap: recognized.configMap?.name || '',
+    schedulerConfigKey: recognized.configMap?.key || '',
+    schedulerConfigYaml: recognized.yaml || '',
+    schedulerReplicas: scheduler.replicas ?? 0,
+    schedulerPool: scheduler.pool?.ref?.name || '',
+    schedulerCpu: main?.resources?.requests?.cpu || '',
+    schedulerMemory: main?.resources?.requests?.memory || '',
+  };
+}
+
+/** Scheduler settings the form does not show. */
+function schedulerHasOtherSettings(scheduler: Json): boolean {
+  const shown = new Set(['config', 'replicas', 'pool', 'template']);
+  if (Object.keys(scheduler).some(k => !shown.has(k))) return true;
+  if (scheduler.pool && !scheduler.pool.ref) return true;
+  const template = asObject(scheduler.template);
+  const containers = (template.containers || []) as Json[];
+  return (
+    Object.keys(template).some(k => k !== 'containers') ||
+    containers.length > 1 ||
+    containers.some(c => Object.keys(c).some(k => k !== 'name' && k !== 'resources'))
+  );
+}
+
+/** Sets or removes the CPU and memory of the scheduler container, keeping its other settings. */
+function applySchedulerResources(scheduler: Json, original: DeployForm, form: DeployForm) {
+  scheduler.template = scheduler.template || {};
+  const template = scheduler.template as Json;
+  template.containers = template.containers || [];
+  let main = mainContainer(template) as Json | undefined;
+  if (!main) {
+    main = { name: 'main' };
+    template.containers.push(main);
+  }
+  main.resources = main.resources || {};
+  const res = main.resources as Json;
+  res.requests = res.requests || {};
+  res.limits = res.limits || {};
+  if (changed(original, form, 'schedulerCpu')) setOrDelete(res.requests, 'cpu', form.schedulerCpu);
+  if (changed(original, form, 'schedulerMemory')) {
+    setOrDelete(res.requests, 'memory', form.schedulerMemory);
+    setOrDelete(res.limits, 'memory', form.schedulerMemory);
+  }
+  dropEmpty(res, 'requests');
+  dropEmpty(res, 'limits');
+  dropEmpty(main, 'resources');
+  // A container left with only its name, and an empty template, are removed again.
+  if (Object.keys(main).length === 1) {
+    template.containers = (template.containers as Json[]).filter(c => c !== main);
+  }
+  if (!(template.containers as Json[]).length) delete template.containers;
+  dropEmpty(scheduler, 'template');
+}
+
+/** Writes the scheduler settings of the form into spec.router.scheduler, field by field. */
+function applyScheduler(scheduler: Json, original: DeployForm, form: DeployForm) {
+  if (changed(original, form, 'schedulerPool')) {
+    if (form.schedulerPool) {
+      // With an existing pool KServe deploys no scheduler: its settings no longer apply.
+      for (const key of ['config', 'replicas', 'template']) delete scheduler[key];
+      scheduler.pool = { ref: { name: form.schedulerPool } };
+      return;
+    }
+    delete scheduler.pool;
+  }
+  if (form.schedulerPool) return;
+  if (
+    changed(
+      original,
+      form,
+      'schedulerPool',
+      'schedulerStrategy',
+      'schedulerConfigMap',
+      'schedulerConfigKey',
+      'schedulerConfigYaml'
+    )
+  ) {
+    setOrDelete(scheduler, 'config', schedulerConfigFor(form));
+  }
+  if (changed(original, form, 'schedulerPool', 'schedulerReplicas')) {
+    setOrDelete(
+      scheduler,
+      'replicas',
+      form.schedulerReplicas > 0 ? form.schedulerReplicas : undefined
+    );
+  }
+  if (changed(original, form, 'schedulerPool', 'schedulerCpu', 'schedulerMemory')) {
+    applySchedulerResources(scheduler, original, form);
+  }
+}
+
+/** Adds the environment precise prefix cache routing needs, keeping what is there. */
+function ensurePreciseEnv(container: Json) {
+  const env = (container.env || []) as Array<{ name: string }>;
+  for (const entry of PRECISE_ENV) {
+    if (!env.some(e => e.name === entry.name)) env.push(clone(entry));
+  }
+  container.env = env;
 }
 
 /** Autoscaler fields of the form from spec.scaling of a live LLMInferenceService. */
@@ -451,7 +564,16 @@ function applyLlm(spec: Json, original: DeployForm, form: DeployForm) {
   }
   if (changed(original, form, 'routing')) {
     setOrDelete(spec, 'router', routerFor(form));
-  } else if (changed(original, form, 'gatewayName', 'gatewayNamespace') && spec.router) {
+  } else if (form.routing === 'scheduler' && changed(original, form, ...SCHEDULER_KEYS)) {
+    spec.router = spec.router || {};
+    spec.router.scheduler = spec.router.scheduler || {};
+    applyScheduler(spec.router.scheduler, original, form);
+  }
+  if (
+    !changed(original, form, 'routing') &&
+    changed(original, form, 'gatewayName', 'gatewayNamespace') &&
+    spec.router
+  ) {
     spec.router.gateway = form.gatewayName
       ? {
           ...(spec.router.gateway || {}),
@@ -465,6 +587,19 @@ function applyLlm(spec: Json, original: DeployForm, form: DeployForm) {
       : {};
   }
   applyLlmWorkload(spec, original, form);
+  if (
+    usesPreciseRouting(form) &&
+    changed(original, form, 'routing', 'schedulerStrategy', 'schedulerPool')
+  ) {
+    spec.template = spec.template || {};
+    spec.template.containers = spec.template.containers || [];
+    let main = mainContainer(spec.template) as Json | undefined;
+    if (!main) {
+      main = { name: 'main' };
+      spec.template.containers.push(main);
+    }
+    ensurePreciseEnv(main);
+  }
   if (changed(original, form, 'prefillDecode')) {
     if (form.prefillDecode) spec.prefill = prefillSpec(form);
     else delete spec.prefill;
@@ -534,6 +669,11 @@ const CHANGE_LABELS: Array<[FormKey[], string, (f: DeployForm) => string]> = [
     'Gateway',
     f =>
       f.gatewayName ? `${f.gatewayNamespace ? `${f.gatewayNamespace}/` : ''}${f.gatewayName}` : '',
+  ],
+  [
+    ['routing', ...SCHEDULER_KEYS],
+    'llm-d scheduler',
+    f => (f.mode === 'llm' && f.routing === 'scheduler' ? describeScheduler(f) : ''),
   ],
   [['profiles'], 'Serving profiles', f => f.profiles.join(', ')],
   [

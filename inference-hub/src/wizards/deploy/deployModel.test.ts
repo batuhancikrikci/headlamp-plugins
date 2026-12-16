@@ -154,6 +154,78 @@ describe('LLMInferenceService generation', () => {
     expect(spec).not.toHaveProperty('replicas');
   });
 
+  it('writes the llm-d scheduler settings', () => {
+    const router = (patch: Partial<DeployForm>) =>
+      (buildObjects(form(patch), V)[0].spec as Record<string, any>).router;
+    expect(router({}).scheduler).toEqual({});
+    expect(
+      router({
+        schedulerStrategy: 'load',
+        eppVersion: '1.1.0',
+        schedulerReplicas: 2,
+        schedulerCpu: '500m',
+        schedulerMemory: '1Gi',
+      }).scheduler
+    ).toEqual({
+      config: { inline: expect.objectContaining({ apiVersion: 'llm-d.ai/v1' }) },
+      replicas: 2,
+      template: {
+        containers: [
+          {
+            name: 'main',
+            resources: { requests: { cpu: '500m', memory: '1Gi' }, limits: { memory: '1Gi' } },
+          },
+        ],
+      },
+    });
+    expect(
+      router({ schedulerStrategy: 'configMap', schedulerConfigMap: 'epp', schedulerConfigKey: 'c' })
+        .scheduler
+    ).toEqual({ config: { ref: { name: 'epp', key: 'c' } } });
+    expect(
+      router({
+        schedulerStrategy: 'custom',
+        schedulerConfigYaml: 'apiVersion: llm-d.ai/v1alpha1\nkind: EndpointPickerConfig\n',
+      }).scheduler
+    ).toEqual({
+      config: { inline: { apiVersion: 'llm-d.ai/v1alpha1', kind: 'EndpointPickerConfig' } },
+    });
+    // An existing pool replaces the scheduler KServe would deploy.
+    expect(router({ schedulerPool: 'shared', schedulerReplicas: 3 }).scheduler).toEqual({
+      pool: { ref: { name: 'shared' } },
+    });
+  });
+
+  it('adds the vLLM environment of precise prefix cache routing', () => {
+    const [llm] = buildObjects(form({ schedulerStrategy: 'precise', eppVersion: '0.10.0' }), V);
+    const env = (llm.spec as Record<string, any>).template.containers[0].env;
+    expect(env.map((e: { name: string }) => e.name)).toEqual(['POD_IP', 'PYTHONHASHSEED']);
+  });
+
+  it('validates the llm-d scheduler settings', () => {
+    expect(validateStep('serving', form({ schedulerStrategy: 'configMap' }))).toEqual({
+      schedulerConfigMap: expect.any(String),
+      schedulerConfigKey: expect.any(String),
+    });
+    expect(
+      validateStep('serving', form({ schedulerStrategy: 'custom', schedulerConfigYaml: 'kind: X' }))
+    ).toHaveProperty('schedulerConfigYaml');
+    expect(validateStep('serving', form({ schedulerStrategy: 'load' }))).toHaveProperty(
+      'schedulerStrategy'
+    );
+    expect(
+      validateStep(
+        'serving',
+        form({ schedulerStrategy: 'load', eppVersion: '0.9.0', prefillDecode: true })
+      )
+    ).toHaveProperty('schedulerStrategy');
+    expect(
+      validateStep('serving', form({ schedulerCpu: 'lots', schedulerReplicas: -1 }))
+    ).toMatchObject({ schedulerCpu: expect.any(String), schedulerReplicas: expect.any(String) });
+    // Without the scheduler the settings are not checked.
+    expect(validateStep('serving', form({ routing: 'route', schedulerCpu: 'lots' }))).toEqual({});
+  });
+
   it('uses the workload variant autoscaler when picked', () => {
     const [llm] = buildObjects(
       form({ autoscale: true, maxReplicas: 4, scalingActuator: 'wva', wvaActuator: 'keda' }),

@@ -137,7 +137,7 @@ describe('formFromEndpoint', () => {
     });
     expect(notes).toEqual(
       expect.arrayContaining([
-        'Custom router settings are kept unless you change the routing mode.',
+        'Other router and scheduler settings are kept unless you change the routing mode.',
         'Other containers of the pod template are kept.',
         'Other environment variables of the container are kept.',
         'Tolerations, affinity and volumes of the pod template are kept.',
@@ -316,6 +316,62 @@ describe('applyFormToEndpoint', () => {
     spec.scaling = { minReplicas: 1, maxReplicas: 4, wva: { variantCost: '5', hpa: {} } };
     const actuator = edited(live, { wvaActuator: 'keda' }).spec as Record<string, any>;
     expect(actuator.scaling.wva).toEqual({ variantCost: '5', keda: {} });
+  });
+
+  it('reads and edits the llm-d scheduler settings field by field', () => {
+    const live = liveLlm();
+    const spec = live.spec as Record<string, any>;
+    spec.router.scheduler = {
+      replicas: 2,
+      labels: { team: 'ml' },
+      config: { ref: { name: 'epp', key: 'config.yaml' } },
+      template: { containers: [{ name: 'main', resources: { requests: { cpu: '2' } } }] },
+    };
+    const { form, notes } = formFromEndpoint(live, 'LLMInferenceService');
+    expect(form).toMatchObject({
+      schedulerStrategy: 'configMap',
+      schedulerConfigMap: 'epp',
+      schedulerConfigKey: 'config.yaml',
+      schedulerReplicas: 2,
+      schedulerCpu: '2',
+    });
+    expect(notes).toContain(
+      'Other router and scheduler settings are kept unless you change the routing mode.'
+    );
+
+    const replicas = edited(live, { schedulerReplicas: 0 }).spec as Record<string, any>;
+    expect(replicas.router.scheduler).toEqual({
+      labels: { team: 'ml' },
+      config: { ref: { name: 'epp', key: 'config.yaml' } },
+      template: { containers: [{ name: 'main', resources: { requests: { cpu: '2' } } }] },
+    });
+
+    const load = edited(live, { schedulerStrategy: 'load', eppVersion: '0.9.0', schedulerCpu: '' })
+      .spec as Record<string, any>;
+    expect(load.router.scheduler.config.inline.schedulingProfiles[0].plugins[0]).toEqual({
+      pluginRef: 'active-request-scorer',
+    });
+    expect(load.router.scheduler.template).toBeUndefined();
+    expect(load.router.scheduler.labels).toEqual({ team: 'ml' });
+    expect(formFromEndpoint({ ...live, spec: load }, 'LLMInferenceService').form).toMatchObject({
+      schedulerStrategy: 'load',
+    });
+
+    const pool = edited(live, { schedulerPool: 'shared' }).spec as Record<string, any>;
+    expect(pool.router.scheduler).toEqual({
+      labels: { team: 'ml' },
+      pool: { ref: { name: 'shared' } },
+    });
+  });
+
+  it('adds the precise routing environment once', () => {
+    const live = liveLlm();
+    (live.spec as Record<string, any>).router.scheduler = {};
+    const after = edited(live, { schedulerStrategy: 'precise', eppVersion: '1.0.0' })
+      .spec as Record<string, any>;
+    const names = after.template.containers[0].env.map((e: { name: string }) => e.name);
+    expect(names).toEqual(['HF_HUB_OFFLINE', 'VLLM_ADDITIONAL_ARGS', 'POD_IP', 'PYTHONHASHSEED']);
+    expect(after.router.scheduler.config.inline.apiVersion).toBe('llm-d.ai/v1');
   });
 
   it('changes the GPUs, tensor parallelism and resources, keeping other limits', () => {

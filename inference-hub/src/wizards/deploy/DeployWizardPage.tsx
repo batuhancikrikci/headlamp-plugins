@@ -25,6 +25,7 @@ import {
   defaultForm,
   DeployForm,
   describeAutoscaler,
+  describeScheduler,
   Errors,
   StepId,
   STEPS,
@@ -97,6 +98,11 @@ function Summary({ form }: { form: DeployForm }) {
               ? t('Gateway only')
               : t('In-cluster only'),
           hide: form.mode !== 'llm',
+        },
+        {
+          name: t('llm-d scheduler'),
+          value: t(describeScheduler(form)),
+          hide: form.mode !== 'llm' || form.routing !== 'scheduler',
         },
         {
           name: t('Serving profiles'),

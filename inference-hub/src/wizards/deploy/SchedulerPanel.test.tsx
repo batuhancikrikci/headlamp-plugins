@@ -1,0 +1,89 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import React from 'react';
+import { UNKNOWN_FEATURES } from '../../resources/kserveFeatures';
+import { defaultForm, DeployForm } from './deployModel';
+import { SchedulerPanel } from './SchedulerPanel';
+import { StepProps } from './stepTypes';
+
+vi.mock('../../hooks/useLive', () => ({
+  useResourceList: () => ({ items: [], loading: false, notInstalled: false }),
+  useCoreList: () => ({ items: [{ metadata: { name: 'epp' }, data: { 'c.yaml': '' } }] }),
+}));
+
+function Harness({
+  patch = {},
+  eppVersion,
+  onForm,
+}: {
+  patch?: Partial<DeployForm>;
+  eppVersion?: string;
+  onForm?: (f: DeployForm) => void;
+}) {
+  const [form, setForm] = React.useState<DeployForm>({
+    ...defaultForm('ai'),
+    name: 'm',
+    servedModelName: 'qwen',
+    ...patch,
+  });
+  const update = React.useCallback((p: Partial<DeployForm>) => {
+    setForm(f => {
+      const next = { ...f, ...p };
+      onForm?.(next);
+      return next;
+    });
+  }, []);
+  const props: StepProps = {
+    form,
+    update,
+    errors: {},
+    discovery: { resources: {}, groups: {}, warnings: [], discoveredAt: 0 },
+    features: { ...UNKNOWN_FEATURES, known: true, schedulerTokenizer: true },
+    scheduler: eppVersion
+      ? {
+          eppVersion,
+          source: { namespace: 'kserve', name: 'kserve-config-llm-scheduler' },
+          loading: false,
+        }
+      : { loading: false },
+  };
+  return <SchedulerPanel {...props} />;
+}
+
+const card = (title: string) => screen.getByText(title).closest('button') as HTMLButtonElement;
+
+describe('SchedulerPanel', () => {
+  it('shows the release and enables the templates it knows', () => {
+    const onForm = vi.fn();
+    render(<Harness eppVersion="1.1.0" onForm={onForm} />);
+    expect(screen.getByText(/llm-d router 1.1.0, from the KServe scheduler preset/)).toBeTruthy();
+    expect(onForm).toHaveBeenCalledWith(expect.objectContaining({ eppVersion: '1.1.0' }));
+    expect(card('Least busy server').disabled).toBe(false);
+    fireEvent.click(card('Precise prefix cache'));
+    const last = onForm.mock.calls[onForm.mock.calls.length - 1][0] as DeployForm;
+    expect(last.schedulerStrategy).toBe('precise');
+    expect(last.extraArgs).toContain('--kv-events-config');
+    expect(screen.getByText(/vLLM has to publish its KV cache events/)).toBeTruthy();
+  });
+
+  it('disables the templates when the release is unknown', () => {
+    render(<Harness />);
+    expect(screen.getByText(/could not be read from the KServe scheduler preset/)).toBeTruthy();
+    expect(card('Least busy server').disabled).toBe(true);
+    expect(card('Custom config').disabled).toBe(false);
+  });
+
+  it('asks for the ConfigMap and offers a template for a custom config', () => {
+    render(<Harness eppVersion="0.9.0" patch={{ schedulerStrategy: 'configMap' }} />);
+    expect(screen.getByLabelText('ConfigMap')).toBeTruthy();
+    fireEvent.click(card('Custom config'));
+    fireEvent.click(screen.getByText('Start from the least busy server config'));
+    const yamlField = screen.getByLabelText('EndpointPickerConfig') as HTMLTextAreaElement;
+    expect(yamlField.value).toContain('apiVersion: llm-d.ai/v1alpha1');
+  });
+
+  it('hides the scheduler settings for an existing pool', () => {
+    render(<Harness eppVersion="1.0.0" patch={{ schedulerPool: 'shared' }} />);
+    expect(screen.getByLabelText('InferencePool')).toBeTruthy();
+    expect(screen.queryByText('Least busy server')).toBeNull();
+  });
+});

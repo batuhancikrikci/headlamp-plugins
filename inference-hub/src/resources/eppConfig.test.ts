@@ -1,0 +1,128 @@
+import {
+  lintEppConfig,
+  recognizeStrategy,
+  strategyAvailability,
+  strategyConfig,
+  withPreciseArgs,
+} from './eppConfig';
+
+const ctx = { eppVersion: '0.10.0', tokenizer: true, prefillDecode: false };
+
+describe('strategyAvailability', () => {
+  it('needs a known release for the templates', () => {
+    expect(strategyAvailability('default', { ...ctx, eppVersion: undefined }).ok).toBe(true);
+    expect(strategyAvailability('custom', { ...ctx, eppVersion: undefined }).ok).toBe(true);
+    expect(strategyAvailability('load', { ...ctx, eppVersion: undefined }).ok).toBe(false);
+    expect(strategyAvailability('load', { ...ctx, eppVersion: '0.8.0' }).ok).toBe(false);
+    expect(strategyAvailability('load', ctx).ok).toBe(true);
+  });
+
+  it('needs the standalone tokenizer for precise routing from 0.10 on', () => {
+    expect(strategyAvailability('precise', { ...ctx, tokenizer: false }).ok).toBe(false);
+    expect(
+      strategyAvailability('precise', { ...ctx, eppVersion: '0.9.0', tokenizer: false }).ok
+    ).toBe(true);
+  });
+
+  it('offers no template with the prefill/decode split', () => {
+    expect(strategyAvailability('load', { ...ctx, prefillDecode: true }).ok).toBe(false);
+    expect(strategyAvailability('configMap', { ...ctx, prefillDecode: true }).ok).toBe(true);
+  });
+});
+
+describe('strategyConfig', () => {
+  it('writes the config format of the release', () => {
+    expect(strategyConfig('load', '0.9.0')?.apiVersion).toBe('llm-d.ai/v1alpha1');
+    expect(strategyConfig('load', '1.1.0')?.apiVersion).toBe('llm-d.ai/v1');
+    expect(strategyConfig('default', '1.1.0')).toBeUndefined();
+    expect(strategyConfig('load', undefined)).toBeUndefined();
+  });
+
+  it('uses one precise plugin on 0.9 and the producer chain later', () => {
+    const types = (v: string) =>
+      (strategyConfig('precise', v)?.plugins as Array<{ type: string }>).map(p => p.type);
+    expect(types('0.9.0')).toContain('precise-prefix-cache-scorer');
+    expect(types('0.9.0')).not.toContain('token-producer');
+    expect(types('1.0.0')).toEqual(
+      expect.arrayContaining([
+        'token-producer',
+        'precise-prefix-cache-producer',
+        'prefix-cache-scorer',
+      ])
+    );
+    expect(types('1.0.0')).not.toContain('precise-prefix-cache-scorer');
+  });
+
+  it('writes configs that pass its own checks', () => {
+    for (const v of ['0.9.0', '0.10.0', '1.1.0']) {
+      for (const s of ['load', 'precise'] as const) {
+        const lint = lintEppConfig(JSON.stringify(strategyConfig(s, v)), v);
+        expect(lint.errors).toEqual([]);
+      }
+    }
+  });
+});
+
+describe('recognizeStrategy', () => {
+  it('recognizes what the wizard writes', () => {
+    expect(recognizeStrategy(undefined).strategy).toBe('default');
+    expect(recognizeStrategy({ ref: { name: 'cm', key: 'epp.yaml' } })).toEqual({
+      strategy: 'configMap',
+      configMap: { name: 'cm', key: 'epp.yaml' },
+    });
+    for (const v of ['0.9.0', '0.10.0', '1.0.0', '1.1.0']) {
+      expect(recognizeStrategy({ inline: strategyConfig('load', v) }).strategy).toBe('load');
+      expect(recognizeStrategy({ inline: strategyConfig('precise', v) }).strategy).toBe('precise');
+    }
+    const custom = recognizeStrategy({ inline: { kind: 'EndpointPickerConfig', plugins: [] } });
+    expect(custom.strategy).toBe('custom');
+    expect(custom.yaml).toContain('kind: EndpointPickerConfig');
+  });
+});
+
+describe('lintEppConfig', () => {
+  const base = 'apiVersion: llm-d.ai/v1alpha1\nkind: EndpointPickerConfig\n';
+  it('reports broken configs', () => {
+    expect(lintEppConfig('', '1.0.0').errors).toHaveLength(1);
+    expect(lintEppConfig('a: [', '1.0.0').errors).toHaveLength(1);
+    expect(lintEppConfig('kind: Foo', '1.0.0').errors.join(' ')).toMatch(/kind must be/);
+    expect(
+      lintEppConfig('apiVersion: llm-d.ai/v1\nkind: EndpointPickerConfig', '0.10.0').errors[0]
+    ).toMatch(/needs llm-d router 1.0/);
+    const refs = `${base}plugins:\n- type: queue-scorer\nschedulingProfiles:\n- name: default\n  plugins:\n  - pluginRef: kv\n`;
+    expect(lintEppConfig(refs, '1.0.0').errors[0]).toMatch(/refers to kv/);
+    const handlers = `${base}plugins:\n- type: single-profile-handler\n- type: disagg-profile-handler\n`;
+    expect(lintEppConfig(handlers, '1.0.0').errors).toContain(
+      'Only one profile handler is allowed.'
+    );
+    const flow = `${base}flowControl:\n  defaultRequestTTL: 30s\n`;
+    expect(lintEppConfig(flow, '1.0.0').errors[0]).toMatch(/featureGates/);
+  });
+
+  it('knows removed plugins and the ones KServe migrates', () => {
+    const removed = `${base}plugins:\n- type: by-label\n- type: precise-prefix-cache-scorer\n`;
+    const lint = lintEppConfig(removed, '1.0.0');
+    expect(lint.errors).toEqual(['by-label was removed in llm-d router 0.11.0.']);
+    expect(lint.warnings[0]).toMatch(/KServe rewrites it/);
+    expect(lintEppConfig(removed, '0.10.0').errors).toEqual([]);
+  });
+});
+
+describe('withPreciseArgs', () => {
+  it('replaces the KV event flags and keeps the other arguments', () => {
+    const args = withPreciseArgs('--max-model-len 8192 --block-size=16', 'qwen', '1.0.0');
+    expect(args).toBe(
+      '--max-model-len 8192 --prefix-caching-hash-algo sha256_cbor --block-size 64 ' +
+        '--kv-events-config "{\\"enable_kv_cache_events\\":true,\\"publisher\\":\\"zmq\\",' +
+        '\\"endpoint\\":\\"tcp://*:5557\\",\\"topic\\":\\"kv@${POD_IP}@qwen\\"}"'
+    );
+    // Applying it again changes nothing.
+    expect(withPreciseArgs(args, 'qwen', '1.0.0')).toBe(args);
+  });
+
+  it('sends the events to the scheduler on 0.9', () => {
+    expect(withPreciseArgs('', 'm', '0.9.0')).toContain(
+      'tcp://{{ ChildName .ObjectMeta.Name `-epp-service` }}:5557'
+    );
+  });
+});

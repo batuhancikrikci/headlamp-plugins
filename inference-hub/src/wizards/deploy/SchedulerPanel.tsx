@@ -1,7 +1,69 @@
-import { Box, Typography } from '@mui/material';
+import { Icon } from '@iconify/react';
+import {
+  Alert,
+  Autocomplete,
+  Box,
+  Button,
+  Collapse,
+  FormControlLabel,
+  Grid,
+  Switch,
+  TextField,
+  Typography,
+} from '@mui/material';
+import * as yaml from 'js-yaml';
 import React from 'react';
+import { isServed } from '../../api/discovery';
 import { t } from '../../common/i18n';
-import { StepProps } from './stepTypes';
+import { ChoiceCard } from '../../components/common/ChoiceCard';
+import { useCoreList, useResourceList } from '../../hooks/useLive';
+import {
+  lintEppConfig,
+  PRECISE_BLOCK_SIZE,
+  SchedulerStrategy,
+  strategyAvailability,
+  strategyConfig,
+  withPreciseArgs,
+} from '../../resources/eppConfig';
+import { KubeJson } from '../../resources/types';
+import { fieldError, StepProps } from './stepTypes';
+
+const STRATEGIES: Array<{ id: SchedulerStrategy; title: string; text: string; icon: string }> = [
+  {
+    id: 'default',
+    title: 'KServe default',
+    text: 'The config KServe ships for its release: prefix cache and load aware, with prefill and decode profiles when the split is on.',
+    icon: 'mdi:auto-fix',
+  },
+  {
+    id: 'load',
+    title: 'Least busy server',
+    text: 'Sends each request to the server with the fewest active requests, without prefix cache affinity. For short prompts, embeddings and speech or image models.',
+    icon: 'mdi:scale-balance',
+  },
+  {
+    id: 'precise',
+    title: 'Precise prefix cache',
+    text: 'Sends each request to the server that holds the longest cached prefix of its prompt, from the KV cache events vLLM publishes. Best for long shared prompts and multi-turn chats.',
+    icon: 'mdi:database-search-outline',
+  },
+  {
+    id: 'configMap',
+    title: 'Config from a ConfigMap',
+    text: 'An EndpointPickerConfig your team keeps in a ConfigMap of this namespace.',
+    icon: 'mdi:file-cog-outline',
+  },
+  {
+    id: 'custom',
+    title: 'Custom config',
+    text: 'Write the EndpointPickerConfig here; it is checked against the llm-d router release.',
+    icon: 'mdi:code-braces',
+  },
+];
+
+interface ConfigMapJson extends KubeJson {
+  data?: Record<string, string>;
+}
 
 /** The llm-d router release the settings below are checked against. */
 function EppVersionLine({ scheduler }: Pick<StepProps, 'scheduler'>) {
@@ -34,8 +96,134 @@ function EppVersionLine({ scheduler }: Pick<StepProps, 'scheduler'>) {
   );
 }
 
+function ConfigMapFields({ form, update, errors }: StepProps) {
+  const configMaps = useCoreList<ConfigMapJson>(
+    'v1',
+    'configmaps',
+    true,
+    form.namespace ? { namespace: form.namespace } : null,
+    60000
+  );
+  const selected = configMaps.items.find(c => c.metadata.name === form.schedulerConfigMap);
+  const keys = Object.keys(selected?.data || {});
+  return (
+    <Grid container spacing={2}>
+      <Grid item xs={12} sm={7}>
+        <Autocomplete
+          freeSolo
+          options={configMaps.items.map(c => c.metadata.name)}
+          value={form.schedulerConfigMap}
+          onInputChange={(_, v) => update({ schedulerConfigMap: v })}
+          renderInput={p => (
+            <TextField
+              {...p}
+              label={t('ConfigMap')}
+              {...fieldError(errors, 'schedulerConfigMap')}
+              helperText={errors.schedulerConfigMap || t('In the namespace of the service.')}
+            />
+          )}
+        />
+      </Grid>
+      <Grid item xs={12} sm={5}>
+        <Autocomplete
+          freeSolo
+          options={keys}
+          value={form.schedulerConfigKey}
+          onInputChange={(_, v) => update({ schedulerConfigKey: v })}
+          renderInput={p => (
+            <TextField
+              {...p}
+              label={t('Key')}
+              {...fieldError(errors, 'schedulerConfigKey')}
+              helperText={errors.schedulerConfigKey || t('The key that holds the YAML.')}
+            />
+          )}
+        />
+      </Grid>
+    </Grid>
+  );
+}
+
+function CustomConfigField({ form, update, errors }: StepProps) {
+  const lint = React.useMemo(
+    () => lintEppConfig(form.schedulerConfigYaml, form.eppVersion),
+    [form.schedulerConfigYaml, form.eppVersion]
+  );
+  const template = strategyConfig('load', form.eppVersion);
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+      <TextField
+        multiline
+        minRows={8}
+        maxRows={24}
+        fullWidth
+        label={t('EndpointPickerConfig')}
+        value={form.schedulerConfigYaml}
+        onChange={e => update({ schedulerConfigYaml: e.target.value })}
+        inputProps={{ spellCheck: false, style: { fontFamily: 'monospace', fontSize: 13 } }}
+        {...fieldError(errors, 'schedulerConfigYaml')}
+        helperText={
+          errors.schedulerConfigYaml ||
+          t('YAML; written to spec.router.scheduler.config.inline. KServe merges it as it is.')
+        }
+      />
+      {lint.warnings.map(w => (
+        <Alert key={w} severity="warning">
+          {t(w)}
+        </Alert>
+      ))}
+      {!form.schedulerConfigYaml.trim() && template && (
+        <Box>
+          <Button
+            size="small"
+            startIcon={<Icon icon="mdi:file-document-outline" />}
+            onClick={() =>
+              update({ schedulerConfigYaml: yaml.dump(template, { noRefs: true, lineWidth: -1 }) })
+            }
+          >
+            {t('Start from the least busy server config')}
+          </Button>
+        </Box>
+      )}
+    </Box>
+  );
+}
+
 /** Settings of the llm-d scheduler, shown when the routing uses it. */
 export function SchedulerPanel(props: StepProps) {
+  const { form, update, errors, discovery, features, scheduler } = props;
+
+  // Templates are written for the release KServe deploys.
+  React.useEffect(() => {
+    if (!scheduler.loading && (scheduler.eppVersion || '') !== form.eppVersion) {
+      update({ eppVersion: scheduler.eppVersion || '' });
+    }
+  }, [scheduler.loading, scheduler.eppVersion, form.eppVersion, update]);
+
+  const pools = useResourceList<KubeJson>(
+    'inferencepools',
+    isServed(discovery, 'inferencepools') && form.namespace ? { namespace: form.namespace } : null,
+    60000
+  );
+  const [usePool, setUsePool] = React.useState(!!form.schedulerPool);
+  const [advanced, setAdvanced] = React.useState(!!(form.schedulerCpu || form.schedulerMemory));
+  const ctx = {
+    eppVersion: form.eppVersion,
+    tokenizer: features.schedulerTokenizer,
+    prefillDecode: form.prefillDecode,
+  };
+
+  const pick = (id: SchedulerStrategy) => {
+    if (id === 'precise') {
+      update({
+        schedulerStrategy: id,
+        extraArgs: withPreciseArgs(form.extraArgs, form.servedModelName, form.eppVersion),
+      });
+    } else {
+      update({ schedulerStrategy: id });
+    }
+  };
+
   return (
     <Box
       sx={{
@@ -50,8 +238,159 @@ export function SchedulerPanel(props: StepProps) {
     >
       <Box>
         <Typography variant="subtitle2">{t('llm-d scheduler')}</Typography>
-        <EppVersionLine scheduler={props.scheduler} />
+        <EppVersionLine scheduler={scheduler} />
       </Box>
+
+      <Box>
+        <FormControlLabel
+          control={
+            <Switch
+              size="small"
+              checked={usePool}
+              onChange={e => {
+                setUsePool(e.target.checked);
+                if (!e.target.checked) update({ schedulerPool: '' });
+              }}
+            />
+          }
+          label={t('Use an existing InferencePool')}
+        />
+        <Typography variant="caption" color="text.secondary" component="div">
+          {t(
+            'The service joins a pool and endpoint picker you manage (spec.router.scheduler.pool.ref); KServe then deploys no scheduler, so the settings below do not apply.'
+          )}
+        </Typography>
+        {usePool && (
+          <Autocomplete
+            sx={{ mt: 1, maxWidth: 420 }}
+            freeSolo
+            options={pools.items.map(p => p.metadata.name)}
+            value={form.schedulerPool}
+            onInputChange={(_, v) => update({ schedulerPool: v })}
+            renderInput={p => (
+              <TextField
+                {...p}
+                size="small"
+                label={t('InferencePool')}
+                {...fieldError(errors, 'schedulerPool')}
+              />
+            )}
+          />
+        )}
+      </Box>
+
+      {!usePool && (
+        <>
+          <Box>
+            <Typography variant="body2" sx={{ mb: 1 }}>
+              {t('How the scheduler picks a model server')}
+            </Typography>
+            <Grid container spacing={1.5}>
+              {STRATEGIES.map(s => {
+                const availability = strategyAvailability(s.id, ctx);
+                const selected = form.schedulerStrategy === s.id;
+                return (
+                  <Grid item xs={12} sm={6} md={4} key={s.id}>
+                    <ChoiceCard
+                      selected={selected}
+                      // A strategy the service already uses stays selectable.
+                      disabled={!availability.ok && !selected}
+                      onClick={() => pick(s.id)}
+                      aria-pressed={selected}
+                      sx={{ p: 1.5 }}
+                    >
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
+                        <Icon icon={s.icon} width={18} />
+                        <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                          {t(s.title)}
+                        </Typography>
+                      </Box>
+                      <Typography variant="caption" color="text.secondary">
+                        {t(s.text)}
+                      </Typography>
+                      {!availability.ok && (
+                        <Typography variant="caption" color="warning.main" component="div">
+                          {t(availability.reason)}
+                        </Typography>
+                      )}
+                    </ChoiceCard>
+                  </Grid>
+                );
+              })}
+            </Grid>
+            {errors.schedulerStrategy && (
+              <Typography variant="caption" color="error" component="div" sx={{ mt: 1 }}>
+                {t(errors.schedulerStrategy)}
+              </Typography>
+            )}
+          </Box>
+
+          {form.schedulerStrategy === 'precise' && (
+            <Alert severity="info">
+              {t(
+                'vLLM has to publish its KV cache events: the extra arguments get --prefix-caching-hash-algo sha256_cbor, --block-size {{b}} and --kv-events-config, and the container the POD_IP and PYTHONHASHSEED variables. They stay when you pick another strategy; remove them from the extra arguments if they are no longer needed.',
+                { b: PRECISE_BLOCK_SIZE }
+              )}
+            </Alert>
+          )}
+          {form.schedulerStrategy === 'configMap' && <ConfigMapFields {...props} />}
+          {form.schedulerStrategy === 'custom' && <CustomConfigField {...props} />}
+
+          <TextField
+            sx={{ width: 240 }}
+            type="number"
+            label={t('Scheduler replicas')}
+            value={form.schedulerReplicas || ''}
+            onChange={e => update({ schedulerReplicas: Number(e.target.value) || 0 })}
+            {...fieldError(errors, 'schedulerReplicas')}
+            helperText={errors.schedulerReplicas || t('Empty: KServe default (1).')}
+          />
+
+          <Box>
+            <Button
+              size="small"
+              onClick={() => setAdvanced(open => !open)}
+              endIcon={<Icon icon={advanced ? 'mdi:chevron-up' : 'mdi:chevron-down'} />}
+              aria-expanded={advanced}
+            >
+              {t('Scheduler resources')}
+            </Button>
+            <Collapse in={advanced}>
+              <Box sx={{ pt: 1.5 }}>
+                <Grid container spacing={2}>
+                  <Grid item xs={6} sm={3}>
+                    <TextField
+                      fullWidth
+                      label={t('CPU request')}
+                      placeholder="1"
+                      value={form.schedulerCpu}
+                      onChange={e => update({ schedulerCpu: e.target.value.trim() })}
+                      {...fieldError(errors, 'schedulerCpu')}
+                    />
+                  </Grid>
+                  <Grid item xs={6} sm={3}>
+                    <TextField
+                      fullWidth
+                      label={t('Memory')}
+                      placeholder="2Gi"
+                      value={form.schedulerMemory}
+                      onChange={e => update({ schedulerMemory: e.target.value.trim() })}
+                      {...fieldError(errors, 'schedulerMemory')}
+                    />
+                  </Grid>
+                  <Grid item xs={12}>
+                    <Typography variant="caption" color="text.secondary">
+                      {t(
+                        'Empty fields keep the values of the KServe preset. Memory is set as request and limit.'
+                      )}
+                    </Typography>
+                  </Grid>
+                </Grid>
+              </Box>
+            </Collapse>
+          </Box>
+        </>
+      )}
     </Box>
   );
 }

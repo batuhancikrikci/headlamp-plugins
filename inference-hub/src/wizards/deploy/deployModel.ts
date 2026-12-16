@@ -2,6 +2,12 @@
  * Deploy Model wizard: form state, validation and generation of the Kubernetes objects.
  * Everything here is pure so it can be unit tested.
  */
+import {
+  lintEppConfig,
+  PRECISE_ENV,
+  SchedulerStrategy,
+  strategyConfig,
+} from '../../resources/eppConfig';
 import { ScalingActuator } from '../../resources/kserveFeatures';
 import { KubeJson } from '../../resources/types';
 import { shellWords } from '../../utils/args';
@@ -40,6 +46,22 @@ export interface DeployForm {
   routing: RoutingMode;
   gatewayName: string;
   gatewayNamespace: string;
+  /** llm-d scheduler: how it picks a model server (see SchedulerStrategy). */
+  schedulerStrategy: SchedulerStrategy;
+  /** ConfigMap and key with the EndpointPickerConfig (configMap strategy). */
+  schedulerConfigMap: string;
+  schedulerConfigKey: string;
+  /** EndpointPickerConfig typed in the wizard (custom strategy). */
+  schedulerConfigYaml: string;
+  /** Scheduler (endpoint picker) replicas; 0 leaves KServe's default. */
+  schedulerReplicas: number;
+  /** Existing InferencePool to use instead of the one KServe creates with its scheduler. */
+  schedulerPool: string;
+  /** CPU and memory of the scheduler container; empty keeps KServe's preset. */
+  schedulerCpu: string;
+  schedulerMemory: string;
+  /** llm-d router release KServe deploys (detected, not edited): templates are written for it. */
+  eppVersion: string;
   profiles: string[];
   prefillDecode: boolean;
   prefillReplicas: number;
@@ -86,6 +108,15 @@ export function defaultForm(namespace: string): DeployForm {
     routing: 'scheduler',
     gatewayName: '',
     gatewayNamespace: '',
+    schedulerStrategy: 'default',
+    schedulerConfigMap: '',
+    schedulerConfigKey: '',
+    schedulerConfigYaml: '',
+    schedulerReplicas: 0,
+    schedulerPool: '',
+    schedulerCpu: '',
+    schedulerMemory: '',
+    eppVersion: '',
     profiles: [],
     prefillDecode: false,
     prefillReplicas: 1,
@@ -110,6 +141,18 @@ export function defaultForm(namespace: string): DeployForm {
     customScaling: false,
   };
 }
+
+/** Form fields of the llm-d scheduler settings. */
+export const SCHEDULER_KEYS = [
+  'schedulerStrategy',
+  'schedulerConfigMap',
+  'schedulerConfigKey',
+  'schedulerConfigYaml',
+  'schedulerReplicas',
+  'schedulerPool',
+  'schedulerCpu',
+  'schedulerMemory',
+] as const;
 
 /** Form fields of the LLMInferenceService autoscaler (besides the replica range). */
 export const AUTOSCALER_KEYS = [
@@ -218,6 +261,8 @@ export function validateStep(step: StepId, form: DeployForm, original?: DeployFo
       e.gatewayName = 'Invalid gateway name.';
     }
     if (form.image && /\s/.test(form.image)) e.image = 'The image must not contain spaces.';
+    if (form.mode === 'llm' && form.routing === 'scheduler')
+      Object.assign(e, schedulerErrors(form));
   }
   if (step === 'resources' || step === 'review') {
     if (!Number.isInteger(form.gpus) || form.gpus < 0 || form.gpus > 64)
@@ -253,6 +298,43 @@ export function validateStep(step: StepId, form: DeployForm, original?: DeployFo
   return e;
 }
 
+/** Errors of the llm-d scheduler settings. */
+function schedulerErrors(form: DeployForm): Errors {
+  const e: Errors = {};
+  if (form.schedulerPool) {
+    if (!DNS_LABEL.test(form.schedulerPool.replace(/\./g, '-'))) {
+      e.schedulerPool = 'Invalid InferencePool name.';
+    }
+    return e;
+  }
+  if (form.schedulerStrategy === 'configMap') {
+    if (!form.schedulerConfigMap) e.schedulerConfigMap = 'Pick the ConfigMap with the config.';
+    if (!form.schedulerConfigKey) e.schedulerConfigKey = 'Pick the key that holds the config.';
+  }
+  if (form.schedulerStrategy === 'custom') {
+    const lint = lintEppConfig(form.schedulerConfigYaml, form.eppVersion);
+    if (lint.errors.length) e.schedulerConfigYaml = lint.errors[0];
+  }
+  if (form.schedulerStrategy === 'load' || form.schedulerStrategy === 'precise') {
+    if (form.prefillDecode) {
+      e.schedulerStrategy =
+        'This strategy has no prefill and decode profiles; pick another one for the split.';
+    } else if (!strategyConfig(form.schedulerStrategy, form.eppVersion)) {
+      e.schedulerStrategy = 'The llm-d router version is unknown; pick another strategy.';
+    }
+  }
+  if (!Number.isInteger(form.schedulerReplicas) || form.schedulerReplicas < 0) {
+    e.schedulerReplicas = 'Enter 1 or more, or leave it empty.';
+  }
+  if (form.schedulerCpu && !validQuantity(form.schedulerCpu)) {
+    e.schedulerCpu = 'Enter a CPU quantity, e.g. 500m, or leave it empty.';
+  }
+  if (form.schedulerMemory && !validQuantity(form.schedulerMemory)) {
+    e.schedulerMemory = 'Enter a memory quantity, e.g. 1Gi, or leave it empty.';
+  }
+  return e;
+}
+
 export interface ApiVersions {
   llm?: string;
   isvc?: string;
@@ -267,14 +349,74 @@ export function resources(form: DeployForm) {
   };
 }
 
+/** The scheduler writes a strategy that needs settings of the model server. */
+export function usesPreciseRouting(form: DeployForm): boolean {
+  return (
+    form.mode === 'llm' &&
+    form.routing === 'scheduler' &&
+    !form.schedulerPool &&
+    form.schedulerStrategy === 'precise'
+  );
+}
+
 export function llmContainer(form: DeployForm) {
+  const env = [
+    ...(form.extraArgs.trim()
+      ? [{ name: 'VLLM_ADDITIONAL_ARGS', value: form.extraArgs.trim() }]
+      : []),
+    ...(usesPreciseRouting(form) ? PRECISE_ENV : []),
+  ];
   return {
     name: 'main',
     ...(form.image ? { image: form.image } : {}),
-    ...(form.extraArgs.trim()
-      ? { env: [{ name: 'VLLM_ADDITIONAL_ARGS', value: form.extraArgs.trim() }] }
-      : {}),
+    ...(env.length ? { env } : {}),
     resources: resources(form),
+  };
+}
+
+/** spec.router.scheduler.config for the strategy; undefined for KServe's default. */
+export function schedulerConfigFor(form: DeployForm): Record<string, unknown> | undefined {
+  switch (form.schedulerStrategy) {
+    case 'load':
+    case 'precise': {
+      const inline = strategyConfig(form.schedulerStrategy, form.eppVersion);
+      return inline ? { inline } : undefined;
+    }
+    case 'configMap':
+      return { ref: { name: form.schedulerConfigMap, key: form.schedulerConfigKey } };
+    case 'custom': {
+      const inline = lintEppConfig(form.schedulerConfigYaml, form.eppVersion).value;
+      return inline ? { inline } : undefined;
+    }
+    default:
+      return undefined;
+  }
+}
+
+/** Resources of the scheduler container; undefined when the preset's are kept. */
+export function schedulerResources(form: DeployForm) {
+  if (!form.schedulerCpu && !form.schedulerMemory) return undefined;
+  return {
+    requests: {
+      ...(form.schedulerCpu ? { cpu: form.schedulerCpu } : {}),
+      ...(form.schedulerMemory ? { memory: form.schedulerMemory } : {}),
+    },
+    ...(form.schedulerMemory ? { limits: { memory: form.schedulerMemory } } : {}),
+  };
+}
+
+/**
+ * spec.router.scheduler: an existing InferencePool, or the scheduler KServe deploys with the
+ * strategy, replicas and resources of the form. KServe merges it over its scheduler preset.
+ */
+export function schedulerSpec(form: DeployForm): Record<string, unknown> {
+  if (form.schedulerPool) return { pool: { ref: { name: form.schedulerPool } } };
+  const config = schedulerConfigFor(form);
+  const res = schedulerResources(form);
+  return {
+    ...(config ? { config } : {}),
+    ...(form.schedulerReplicas > 0 ? { replicas: form.schedulerReplicas } : {}),
+    ...(res ? { template: { containers: [{ name: 'main', resources: res }] } } : {}),
   };
 }
 
@@ -292,7 +434,7 @@ export function routerFor(form: DeployForm) {
     : {};
   switch (form.routing) {
     case 'scheduler':
-      return { scheduler: {}, route: {}, gateway };
+      return { scheduler: schedulerSpec(form), route: {}, gateway };
     case 'route':
       return { route: {}, gateway };
     default:
@@ -331,6 +473,29 @@ export function describeAutoscaler(form: DeployForm): string {
   return form.customScaling
     ? 'KEDA (custom triggers)'
     : `KEDA, ${form.kedaTarget} concurrent request(s) per replica`;
+}
+
+const STRATEGY_LABELS: Record<SchedulerStrategy, string> = {
+  default: 'KServe default',
+  load: 'Least busy server',
+  precise: 'Precise prefix cache',
+  configMap: 'Config from a ConfigMap',
+  custom: 'Custom config',
+};
+
+/** The scheduler settings in words, for summaries. */
+export function describeScheduler(form: DeployForm): string {
+  if (form.schedulerPool) return `Existing InferencePool ${form.schedulerPool}`;
+  const parts = [
+    form.schedulerStrategy === 'configMap'
+      ? `${STRATEGY_LABELS.configMap} (${form.schedulerConfigMap}/${form.schedulerConfigKey})`
+      : STRATEGY_LABELS[form.schedulerStrategy],
+  ];
+  if (form.schedulerReplicas > 0) parts.push(`${form.schedulerReplicas} replica(s)`);
+  if (form.schedulerCpu || form.schedulerMemory) {
+    parts.push([form.schedulerCpu, form.schedulerMemory].filter(Boolean).join(' / '));
+  }
+  return parts.join(', ');
 }
 
 /** Pod settings shared by the decode and prefill templates. */
