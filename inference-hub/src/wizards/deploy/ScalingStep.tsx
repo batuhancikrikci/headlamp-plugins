@@ -15,7 +15,7 @@ import { t } from '../../common/i18n';
 import { usePrometheus } from '../../hooks/usePrometheus';
 import { ScalingActuator } from '../../resources/kserveFeatures';
 import { decodeLoadQuery, inClusterPrometheus } from '../../utils/sweep';
-import { totalGpus, usesFlowControl } from './deployModel';
+import { lowerKedaTarget, totalGpus, usesFlowControl } from './deployModel';
 import { QuotaCheck } from './QuotaCheck';
 import { fieldError, StepProps } from './stepTypes';
 
@@ -68,6 +68,7 @@ function LlmAutoscaler({ form, update, errors, features, editing }: StepProps) {
     );
   }
   const choices = Array.from(new Set([...offered, form.scalingActuator]));
+  const lowerTarget = lowerKedaTarget(form);
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
       {choices.length > 1 ? (
@@ -164,6 +165,29 @@ function LlmAutoscaler({ form, update, errors, features, editing }: StepProps) {
                 {decodeLoadQuery(form.namespace || '<namespace>', form.name || '<name>')}
               </Typography>
             </Grid>
+            {lowerTarget !== undefined && (
+              <Grid item xs={12}>
+                <Alert
+                  severity="warning"
+                  action={
+                    form.kedaTarget > lowerTarget && (
+                      <Button
+                        color="inherit"
+                        size="small"
+                        onClick={() => update({ kedaTarget: lowerTarget })}
+                      >
+                        {t('Use {{n}}', { n: lowerTarget })}
+                      </Button>
+                    )
+                  }
+                >
+                  {t(
+                    'Flow control sends at most {{limit}} requests to a server, so the load per replica never gets far enough above this target to add a replica. Set it clearly below the limit.',
+                    { limit: form.maxConcurrency }
+                  )}
+                </Alert>
+              </Grid>
+            )}
             {usesFlowControl(form) && (
               <Grid item xs={12}>
                 <Alert severity="info">

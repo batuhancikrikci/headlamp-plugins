@@ -23,6 +23,10 @@ All notable changes to the Inference Hub plugin are documented here. The format 
   the requests that may wait per priority class (5000) are written with it and can be changed:
   llm-d router 0.9 (KServe 0.20) has no time limit of its own. Teams of the same priority, told
   apart by the `x-llm-d-inference-fairness-id` header, are served in turn.
+- Flow control can judge the load by a number of requests per server (`concurrency-detector`)
+  instead of the metrics of vLLM. A Benchmark concurrency sweep measures the number and its results
+  link to the edit form with it. The scaling step warns when the KEDA target is too close to it, as
+  no replica would ever be added.
 - The check of a typed `EndpointPickerConfig` finds flow control policies and saturation detectors
   that are missing from `plugins`, which stops the endpoint picker.
 - Priority classes: a new service can get Critical (100), Standard (0) and Batch (-10)

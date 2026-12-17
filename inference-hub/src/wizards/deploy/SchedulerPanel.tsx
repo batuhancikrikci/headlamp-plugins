@@ -7,6 +7,8 @@ import {
   Collapse,
   FormControlLabel,
   Grid,
+  Radio,
+  RadioGroup,
   Switch,
   TextField,
   Typography,
@@ -31,6 +33,7 @@ import {
 import { FAIRNESS_HEADER, PRIORITY_CLASSES } from '../../resources/priorityClasses';
 import { versionAtLeast } from '../../resources/scheduler';
 import { KubeJson } from '../../resources/types';
+import { DeployForm } from './deployModel';
 import { PriorityClasses } from './PriorityClasses';
 import { fieldError, StepProps } from './stepTypes';
 
@@ -195,6 +198,69 @@ function CustomConfigField({ form, update, errors }: StepProps) {
   );
 }
 
+const SATURATION: Array<{ id: DeployForm['saturation']; label: string; help: string }> = [
+  {
+    id: 'utilization',
+    label: 'The load vLLM reports',
+    help: 'The default (utilization-detector): a server is full with 5 requests waiting in vLLM or 80% of its KV cache used. Needs no tuning, but vLLM has a short queue of its own that does not know priorities.',
+  },
+  {
+    id: 'concurrency',
+    label: 'A number of requests per server',
+    help: 'A server is full when the scheduler has sent it this many requests (concurrency-detector). It reacts at once and keeps the queue in the scheduler, where priorities apply. It does not see the KV cache, so measure the number first.',
+  },
+];
+
+/** When the servers count as saturated, which is when requests start to wait by priority. */
+function SaturationFields({ form, update, errors }: Pick<StepProps, 'form' | 'update' | 'errors'>) {
+  return (
+    <Box sx={{ mt: 2 }}>
+      <Typography variant="body2" id="saturation-label">
+        {t('Requests start to wait when the servers are full, judged by')}
+      </Typography>
+      <RadioGroup
+        aria-labelledby="saturation-label"
+        value={form.saturation}
+        onChange={e => update({ saturation: e.target.value as DeployForm['saturation'] })}
+      >
+        {SATURATION.map(s => (
+          <FormControlLabel
+            key={s.id}
+            value={s.id}
+            control={<Radio size="small" />}
+            label={
+              <Box>
+                <Typography variant="body2">{t(s.label)}</Typography>
+                <Typography variant="caption" color="text.secondary">
+                  {t(s.help)}
+                </Typography>
+              </Box>
+            }
+            sx={{ alignItems: 'flex-start', mt: 1, '& .MuiRadio-root': { pt: 0.25 } }}
+          />
+        ))}
+      </RadioGroup>
+      {form.saturation === 'concurrency' && (
+        <Box sx={{ mt: 1.5 }}>
+          <TextField
+            sx={{ width: 240 }}
+            type="number"
+            label={t('Requests per server')}
+            value={form.maxConcurrency || ''}
+            onChange={e => update({ maxConcurrency: Number(e.target.value) || 0 })}
+            {...fieldError(errors, 'maxConcurrency')}
+          />
+          <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
+            {t(
+              'It depends on the model, the GPU and the length of prompts and answers. Measure it with a concurrency sweep in the Benchmark mode of the Playground, once per GPU type; when the replicas run on different GPU types, use the lower value.'
+            )}
+          </Typography>
+        </Box>
+      )}
+    </Box>
+  );
+}
+
 /** How long and how many requests may wait in the queue of the scheduler. */
 function QueueFields({ form, update, errors }: Pick<StepProps, 'form' | 'update' | 'errors'>) {
   return (
@@ -243,8 +309,9 @@ function QueueFields({ form, update, errors }: Pick<StepProps, 'form' | 'update'
           { header: FAIRNESS_HEADER }
         )}
       </Typography>
+      <SaturationFields {...{ form, update, errors }} />
       <FormControlLabel
-        sx={{ mt: 1 }}
+        sx={{ mt: 2 }}
         control={
           <Switch
             size="small"

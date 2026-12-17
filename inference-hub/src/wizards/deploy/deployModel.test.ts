@@ -4,11 +4,14 @@ import {
   DeployForm,
   describeScheduler,
   endpointOf,
+  lowerKedaTarget,
+  schedulerConfigFor,
   suggestName,
   suggestServedName,
   totalGpus,
   validateStep,
   validateUri,
+  withFlowLimit,
 } from './deployModel';
 
 function form(patch: Partial<DeployForm> = {}): DeployForm {
@@ -248,6 +251,50 @@ describe('LLMInferenceService generation', () => {
     // 0.9 does not know the flag and would not start with it.
     expect(scheduler({ eppVersion: '0.9.0', teamFromClass: true }).template).toBeUndefined();
     expect(scheduler({ eppVersion: '0.10.0' }).template).toBeUndefined();
+  });
+
+  it('limits the requests per server in flow control', () => {
+    const on = {
+      schedulerStrategy: 'load',
+      flowControl: true,
+      eppVersion: '0.9.0',
+      saturation: 'concurrency',
+    } as const;
+    expect(validateStep('serving', form(on))).toHaveProperty('maxConcurrency');
+    expect(validateStep('serving', form({ ...on, maxConcurrency: 20 }))).toEqual({});
+    const config = schedulerConfigFor(form({ ...on, maxConcurrency: 20 })) as any;
+    expect(config.inline.flowControl.saturationDetector.pluginRef).toBe('concurrency-detector');
+    expect(describeScheduler(form({ ...on, maxConcurrency: 20 }))).toContain(
+      '20 requests per server'
+    );
+    // The default detector is not written.
+    const usual = schedulerConfigFor(form({ ...on, saturation: 'utilization' })) as any;
+    expect(usual.inline.flowControl).not.toHaveProperty('saturationDetector');
+  });
+
+  it('finds KEDA targets that a limit per server keeps from scaling', () => {
+    const on = {
+      schedulerStrategy: 'load',
+      flowControl: true,
+      saturation: 'concurrency',
+      maxConcurrency: 20,
+    } as const;
+    expect(lowerKedaTarget(form({ ...on, kedaTarget: 20 }))).toBe(16);
+    expect(lowerKedaTarget(form({ ...on, kedaTarget: 19 }))).toBe(16);
+    expect(lowerKedaTarget(form({ ...on, kedaTarget: 16 }))).toBeUndefined();
+    expect(lowerKedaTarget(form({ ...on, flowControl: false, kedaTarget: 20 }))).toBeUndefined();
+  });
+
+  it('takes a limit measured by a sweep', () => {
+    expect(withFlowLimit(form({ schedulerStrategy: 'load' }), 12)).toEqual({
+      saturation: 'concurrency',
+      maxConcurrency: 12,
+      flowControl: true,
+    });
+    // KServe's default config cannot have flow control: the number waits for another strategy.
+    expect(withFlowLimit(form({ schedulerStrategy: 'default' }), 12)).not.toHaveProperty(
+      'flowControl'
+    );
   });
 
   it('creates an objective per client with the service', () => {

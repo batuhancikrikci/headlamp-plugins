@@ -130,6 +130,20 @@ describe('flow control', () => {
       parameters: { additionalSessionHeaders: ['x-llm-d-inference-objective'] },
     });
     expect(recognizeStrategy({ inline: keyed }).flow?.teamFromClass).toBe(true);
+    const limited = strategyConfig('precise', '0.9.0', {
+      ...DEFAULT_FLOW_CONTROL,
+      maxConcurrency: 24,
+    });
+    expect(limited!.flowControl.saturationDetector).toEqual({ pluginRef: 'concurrency-detector' });
+    expect(limited!.plugins).toContainEqual({
+      type: 'concurrency-detector',
+      parameters: { maxConcurrency: 24, concurrencyMode: 'requests' },
+    });
+    expect(lintEppConfig(JSON.stringify(limited), '0.9.0').errors).toEqual([]);
+    expect(recognizeStrategy({ inline: limited })).toMatchObject({
+      strategy: 'precise',
+      flow: { maxConcurrency: 24 },
+    });
     // Only the feature gate, or limits the form cannot show: kept as a custom config.
     const gateOnly = { ...strategyConfig('load', '0.9.0')!, featureGates: ['flowControl'] };
     expect(recognizeStrategy({ inline: gateOnly })).toMatchObject({

@@ -135,6 +135,27 @@ describe('SchedulerPanel', () => {
     expect(screen.getByText(/KServe runs one active scheduler/)).toBeTruthy();
   });
 
+  it('asks for the requests per server when they decide the saturation', () => {
+    const onForm = vi.fn();
+    render(
+      <Harness
+        eppVersion="0.9.0"
+        onForm={onForm}
+        patch={{ schedulerStrategy: 'load', flowControl: true }}
+      />
+    );
+    expect(screen.queryByLabelText('Requests per server')).toBeNull();
+    fireEvent.click(screen.getByLabelText(/A number of requests per server/));
+    fireEvent.change(screen.getByLabelText('Requests per server'), { target: { value: '24' } });
+    expect(onForm).toHaveBeenLastCalledWith(
+      expect.objectContaining({ saturation: 'concurrency', maxConcurrency: 24 })
+    );
+    expect(screen.queryByText(/needs --allow-experimental-plugins/)).toBeNull();
+    fireEvent.click(screen.getByLabelText('Count every API key as a team'));
+    expect(onForm).toHaveBeenLastCalledWith(expect.objectContaining({ teamFromClass: true }));
+    expect(screen.getByText(/needs --allow-experimental-plugins to start/)).toBeTruthy();
+  });
+
   it('creates priority classes with a new service and warns without flow control', () => {
     const onForm = vi.fn();
     render(<Harness eppVersion="0.10.0" onForm={onForm} objectives />);

@@ -36,6 +36,7 @@ import {
   suggestServedName,
   totalGpus,
   validateStep,
+  withFlowLimit,
 } from './deployModel';
 import { editableContentChanged, formFromEndpoint } from './editModel';
 import { EditReview } from './EditReview';
@@ -561,6 +562,11 @@ function EditWizard({
         }
       : undefined;
   });
+  // ?flowLimit= (from the same sweep) starts it with that many requests per server in flow control.
+  const [flowLimit] = React.useState(() => {
+    const limit = Number(new URLSearchParams(routerLocation.search).get('flowLimit'));
+    return Number.isInteger(limit) && limit >= 1 ? limit : undefined;
+  });
   const switchTo = (next: 'form' | 'wizard') => (form: DeployForm) => {
     setDraft(form);
     setView(next);
@@ -653,8 +659,11 @@ function EditWizard({
       </SectionBox>
     );
   }
-  const initial =
-    draft || (scale ? { ...state.original, autoscale: true, ...scale } : state.original);
+  const initial = draft || {
+    ...state.original,
+    ...(scale ? { autoscale: true, ...scale } : {}),
+    ...(flowLimit ? withFlowLimit(state.original, flowLimit) : {}),
+  };
   const banner = deleted ? (
     <Alert severity="error" sx={{ mb: 2 }}>
       {t('The endpoint was deleted while you were editing it. It can no longer be saved.')}

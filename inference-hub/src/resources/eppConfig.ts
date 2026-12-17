@@ -193,6 +193,11 @@ export interface FlowControlSettings {
    * API key policy of a gateway writes a single header, the client ID of the key.
    */
   teamFromClass?: boolean;
+  /**
+   * Requests one server handles at once: at that many the pool counts as saturated and requests
+   * wait in the scheduler. Unset: the endpoint picker judges by the queue and KV cache of vLLM.
+   */
+  maxConcurrency?: number;
 }
 
 /** Requests that may wait per priority: the default of llm-d router 0.10 and later. */
@@ -212,6 +217,12 @@ export const DEFAULT_FLOW_CONTROL: FlowControlSettings = {
  * the default policy of the endpoint picker does not tell teams apart.
  */
 const FAIRNESS_POLICY = 'round-robin-fairness-policy';
+
+/**
+ * Judges saturation by the requests the scheduler has sent to the servers. Without it the
+ * endpoint picker adds utilization-detector, which reads the metrics of vLLM.
+ */
+const CONCURRENCY_DETECTOR = 'concurrency-detector';
 
 /** Reads the team of a request from other headers when it carries no fairness ID. */
 const AGENT_IDENTITY = 'agent-identity';
@@ -258,6 +269,7 @@ function flowControlSection(flow: FlowControlSettings): Json {
       maxRequests: String(flow.queueLimits[c.suffix] ?? DEFAULT_QUEUE_LIMIT),
       fairnessPolicyRef: FAIRNESS_POLICY,
     })),
+    ...(flow.maxConcurrency ? { saturationDetector: { pluginRef: CONCURRENCY_DETECTOR } } : {}),
   };
 }
 
@@ -273,9 +285,16 @@ function readFlowControl(config: Json): FlowControlSettings | undefined {
     if (!Number.isInteger(limit)) return undefined;
     queueLimits[c.suffix] = limit;
   }
-  const teamFromClass =
-    Array.isArray(config.plugins) && config.plugins.some((p: Json) => p?.type === AGENT_IDENTITY);
-  return { ttl: Number(ttl[1]), queueLimits, ...(teamFromClass ? { teamFromClass } : {}) };
+  const plugins: Array<Json | undefined> = Array.isArray(config.plugins) ? config.plugins : [];
+  const teamFromClass = plugins.some(p => p?.type === AGENT_IDENTITY);
+  const maxConcurrency = plugins.find(p => p?.type === CONCURRENCY_DETECTOR)?.parameters
+    ?.maxConcurrency;
+  return {
+    ttl: Number(ttl[1]),
+    queueLimits,
+    ...(teamFromClass ? { teamFromClass } : {}),
+    ...(Number.isInteger(maxConcurrency) && maxConcurrency > 0 ? { maxConcurrency } : {}),
+  };
 }
 
 /**
@@ -309,6 +328,14 @@ export function strategyConfig(
             {
               type: AGENT_IDENTITY,
               parameters: { additionalSessionHeaders: [objectiveHeader(eppVersion)] },
+            },
+          ]
+        : []),
+      ...(flow.maxConcurrency
+        ? [
+            {
+              type: CONCURRENCY_DETECTOR,
+              parameters: { maxConcurrency: flow.maxConcurrency, concurrencyMode: 'requests' },
             },
           ]
         : []),

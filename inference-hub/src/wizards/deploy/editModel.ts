@@ -213,6 +213,8 @@ function schedulerFields(scheduler: Json): Partial<DeployForm> {
           queueTtl: recognized.flow.ttl,
           queueLimits: recognized.flow.queueLimits,
           teamFromClass: !!recognized.flow.teamFromClass,
+          saturation: recognized.flow.maxConcurrency ? 'concurrency' : 'utilization',
+          maxConcurrency: recognized.flow.maxConcurrency || 0,
         }
       : {}),
   };
@@ -321,7 +323,9 @@ function applyScheduler(scheduler: Json, original: DeployForm, form: DeployForm)
       'flowControl',
       'queueTtl',
       'queueLimits',
-      'teamFromClass'
+      'teamFromClass',
+      'saturation',
+      'maxConcurrency'
     )
   ) {
     setOrDelete(scheduler, 'config', schedulerConfigFor(form));

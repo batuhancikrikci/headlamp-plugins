@@ -6,6 +6,7 @@ import {
   DEFAULT_FLOW_CONTROL,
   EXPERIMENTAL_FLAG,
   experimentalPlugins,
+  flowControlAvailability,
   FlowControlSettings,
   lintEppConfig,
   PRECISE_ENV,
@@ -85,6 +86,13 @@ export interface DeployForm {
   queueLimits: Record<string, number>;
   /** Take the team from the class header, which an API key policy fills with the client ID. */
   teamFromClass: boolean;
+  /**
+   * When flow control starts to queue: by the queue and KV cache of vLLM (the default of the
+   * endpoint picker) or at a number of requests per server.
+   */
+  saturation: 'utilization' | 'concurrency';
+  /** Requests one server handles at once (concurrency); 0 is not entered yet. */
+  maxConcurrency: number;
   /** Create the Critical / Standard / Batch InferenceObjectives with the service (new only). */
   priorityClasses: boolean;
   /** Clients that get an InferenceObjective of their own with the service (new only). */
@@ -148,6 +156,8 @@ export function defaultForm(namespace: string): DeployForm {
     queueTtl: DEFAULT_FLOW_CONTROL.ttl,
     queueLimits: { ...DEFAULT_FLOW_CONTROL.queueLimits },
     teamFromClass: false,
+    saturation: 'utilization',
+    maxConcurrency: 0,
     priorityClasses: false,
     clients: NO_CLIENTS,
     profiles: [],
@@ -189,6 +199,8 @@ export const SCHEDULER_KEYS = [
   'queueTtl',
   'queueLimits',
   'teamFromClass',
+  'saturation',
+  'maxConcurrency',
 ] as const;
 
 /** Form fields of the LLMInferenceService autoscaler (besides the replica range). */
@@ -376,6 +388,12 @@ function schedulerErrors(form: DeployForm): Errors {
     ) {
       e.queueLimits = 'Enter 1 or more requests for every class.';
     }
+    if (
+      form.saturation === 'concurrency' &&
+      (!Number.isInteger(form.maxConcurrency) || form.maxConcurrency < 1)
+    ) {
+      e.maxConcurrency = 'Enter 1 or more requests per server.';
+    }
   }
   if (!Number.isInteger(form.schedulerReplicas) || form.schedulerReplicas < 0) {
     e.schedulerReplicas = 'Enter 1 or more, or leave it empty.';
@@ -437,6 +455,9 @@ export function flowControlOf(form: DeployForm): FlowControlSettings | undefined
         ttl: form.queueTtl,
         queueLimits: form.queueLimits,
         ...(form.teamFromClass ? { teamFromClass: true } : {}),
+        ...(form.saturation === 'concurrency' && form.maxConcurrency > 0
+          ? { maxConcurrency: form.maxConcurrency }
+          : {}),
       }
     : undefined;
 }
@@ -563,6 +584,36 @@ export function usesFlowControl(form: DeployForm): boolean {
   );
 }
 
+/** The changes that make flow control queue at a number of requests per server. */
+export function withFlowLimit(form: DeployForm, limit: number): Partial<DeployForm> {
+  return {
+    saturation: 'concurrency',
+    maxConcurrency: limit,
+    // Only the configs the wizard writes can have it; the form explains it for the others.
+    ...(!form.schedulerPool && flowControlAvailability(form.schedulerStrategy).ok
+      ? { flowControl: true }
+      : {}),
+  };
+}
+
+/**
+ * With a limit of requests per server, a KEDA target at or near it never adds a replica: the load
+ * per replica stays at the limit while the rest waits in the scheduler. Returns a target that
+ * leaves room (80% of the limit), or undefined when the target is fine. An HPA ignores a load up
+ * to 10% above its target.
+ */
+export function lowerKedaTarget(form: DeployForm): number | undefined {
+  if (
+    !usesFlowControl(form) ||
+    form.saturation !== 'concurrency' ||
+    form.maxConcurrency < 1 ||
+    form.kedaTarget * 1.1 < form.maxConcurrency
+  ) {
+    return undefined;
+  }
+  return Math.max(1, Math.floor(form.maxConcurrency * 0.8));
+}
+
 /** The scheduler settings in words, for summaries. */
 export function describeScheduler(form: DeployForm): string {
   if (form.schedulerPool) return `Existing InferencePool ${form.schedulerPool}`;
@@ -572,8 +623,10 @@ export function describeScheduler(form: DeployForm): string {
       : STRATEGY_LABELS[form.schedulerStrategy],
   ];
   if (usesFlowControl(form)) {
+    const limit =
+      form.saturation === 'concurrency' ? `, ${form.maxConcurrency} requests per server` : '';
     const teams = form.teamFromClass ? ', every API key a team' : '';
-    parts.push(`flow control (${form.queueTtl} s at most${teams})`);
+    parts.push(`flow control (${form.queueTtl} s at most${limit}${teams})`);
   }
   if (form.schedulerReplicas > 0) parts.push(`${form.schedulerReplicas} replica(s)`);
   if (form.schedulerCpu || form.schedulerMemory) {

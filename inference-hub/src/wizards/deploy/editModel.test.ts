@@ -407,6 +407,19 @@ describe('applyFormToEndpoint', () => {
     expect(schedulerOf(off).template).toBeUndefined();
   });
 
+  it('reads the limit per server back and returns to the default detector', () => {
+    const live = liveLlm();
+    (live.spec as Record<string, any>).router.scheduler = {};
+    const on = { schedulerStrategy: 'load', flowControl: true, eppVersion: '0.9.0' } as const;
+    const limited = edited(live, { ...on, saturation: 'concurrency', maxConcurrency: 24 });
+    const inline = (o: KubeJson) => (o.spec as Record<string, any>).router.scheduler.config.inline;
+    expect(inline(limited).flowControl.saturationDetector.pluginRef).toBe('concurrency-detector');
+    const { form } = formFromEndpoint(limited, 'LLMInferenceService');
+    expect(form).toMatchObject({ saturation: 'concurrency', maxConcurrency: 24 });
+    const usual = edited(limited, { eppVersion: '0.9.0', saturation: 'utilization' });
+    expect(inline(usual).flowControl).not.toHaveProperty('saturationDetector');
+  });
+
   it('adds the precise routing environment once', () => {
     const live = liveLlm();
     (live.spec as Record<string, any>).router.scheduler = {};

@@ -176,6 +176,34 @@ export function SweepResults({
                     {t('Open the edit form with 1–{{max}} replicas', { max: maxReplicas })}
                   </Button>
                 </Box>
+                {kind === 'LLMInferenceService' && (
+                  <>
+                    <Typography variant="body2" color="text.secondary">
+                      {t(
+                        'With the llm-d scheduler, flow control can use it as the limit of a server: requests above {{n}} per server wait in the scheduler and higher priorities go first. The number holds for this model, GPU type and prompt length. Autoscaling then needs a target clearly below it.',
+                        { n: advice.perReplica }
+                      )}
+                    </Typography>
+                    <Box>
+                      <Button
+                        variant="outlined"
+                        size="small"
+                        startIcon={<Icon icon="mdi:tray-full" />}
+                        onClick={() =>
+                          history.push(
+                            `${endpointEditUrl(slug as EndpointSlug, namespace, name)}?flowLimit=${
+                              advice.perReplica
+                            }`
+                          )
+                        }
+                      >
+                        {t('Open the edit form with {{n}} requests per server', {
+                          n: advice.perReplica,
+                        })}
+                      </Button>
+                    </Box>
+                  </>
+                )}
               </>
             )}
           </Box>
