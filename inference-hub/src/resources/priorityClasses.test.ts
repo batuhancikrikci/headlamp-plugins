@@ -36,10 +36,11 @@ describe('childName', () => {
 });
 
 describe('objectiveHeader', () => {
-  it('follows the llm-d router rename', () => {
-    expect(objectiveHeader('0.9.0')).toBe('x-gateway-inference-objective');
-    expect(objectiveHeader('0.10.0')).toBe('x-gateway-inference-objective');
+  it('follows the llm-d router rename in 0.9', () => {
+    expect(objectiveHeader('0.8.0')).toBe('x-gateway-inference-objective');
+    expect(objectiveHeader('0.9.0')).toBe('x-llm-d-inference-objective');
     expect(objectiveHeader('1.1.0')).toBe('x-llm-d-inference-objective');
+    expect(objectiveHeader(undefined)).toBe('x-llm-d-inference-objective');
   });
 });
 

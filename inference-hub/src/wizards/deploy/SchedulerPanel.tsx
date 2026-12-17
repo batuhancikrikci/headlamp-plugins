@@ -27,6 +27,7 @@ import {
   strategyConfig,
   withPreciseArgs,
 } from '../../resources/eppConfig';
+import { PRIORITY_CLASSES } from '../../resources/priorityClasses';
 import { KubeJson } from '../../resources/types';
 import { PriorityClasses } from './PriorityClasses';
 import { fieldError, StepProps } from './stepTypes';
@@ -192,6 +193,52 @@ function CustomConfigField({ form, update, errors }: StepProps) {
   );
 }
 
+/** How long and how many requests may wait in the queue of the scheduler. */
+function QueueFields({ form, update, errors }: Pick<StepProps, 'form' | 'update' | 'errors'>) {
+  return (
+    <Box sx={{ mt: 1.5 }}>
+      <Grid container spacing={2}>
+        <Grid item xs={6} sm={3}>
+          <TextField
+            fullWidth
+            type="number"
+            label={t('Longest wait (seconds)')}
+            value={form.queueTtl || ''}
+            onChange={e => update({ queueTtl: Number(e.target.value) || 0 })}
+            {...fieldError(errors, 'queueTtl')}
+          />
+        </Grid>
+        {PRIORITY_CLASSES.map(c => (
+          <Grid item xs={6} sm={3} key={c.suffix}>
+            <TextField
+              fullWidth
+              type="number"
+              label={t('{{title}} queue', { title: t(c.title) })}
+              value={form.queueLimits[c.suffix] || ''}
+              onChange={e =>
+                update({
+                  queueLimits: { ...form.queueLimits, [c.suffix]: Number(e.target.value) || 0 },
+                })
+              }
+              error={!!errors.queueLimits && !(form.queueLimits[c.suffix] >= 1)}
+            />
+          </Grid>
+        ))}
+      </Grid>
+      {errors.queueLimits && (
+        <Typography variant="caption" color="error" component="div" sx={{ mt: 0.5 }}>
+          {t(errors.queueLimits)}
+        </Typography>
+      )}
+      <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
+        {t(
+          'The queues hold the requests of priority 100, 0 and -10 that wait for a server; other priorities get a queue of 5000 each. A request is refused when its queue is full (429) or when it waited too long (503 with llm-d router 0.9, 429 later). Shorter queues refuse sooner instead of letting clients wait.'
+        )}
+      </Typography>
+    </Box>
+  );
+}
+
 /** Flow control: queue requests while the model servers are saturated and serve by priority. */
 function FlowControlField({ form, update, live, errors }: StepProps) {
   const availability = flowControlAvailability(form.schedulerStrategy);
@@ -229,13 +276,7 @@ function FlowControlField({ form, update, live, errors }: StepProps) {
           {t(errors.flowControl)}
         </Typography>
       )}
-      {availability.ok && form.flowControl && (
-        <Typography variant="caption" color="text.secondary" component="div">
-          {t(
-            'Written as featureGates: [flowControl] in the config; the scheduler uses its default priority bands and saturation detector. Tune them with a custom config.'
-          )}
-        </Typography>
-      )}
+      {availability.ok && form.flowControl && <QueueFields {...{ form, update, errors }} />}
       {reported && (
         <Typography variant="caption" color="text.secondary" component="div">
           {t('KServe reports flow control of the running scheduler as {{state}}.', {
@@ -408,6 +449,13 @@ export function SchedulerPanel(props: StepProps) {
             {...fieldError(errors, 'schedulerReplicas')}
             helperText={errors.schedulerReplicas || t('Empty: KServe default (1).')}
           />
+          {form.schedulerReplicas > 1 && (
+            <Alert severity="info">
+              {t(
+                'KServe runs one active scheduler; the others are standbys that take over when it stops. Standby pods stay "not ready", which is expected, and more replicas do not add queue capacity. Requests waiting in the queue are not handed over to the standby.'
+              )}
+            </Alert>
+          )}
 
           <Box>
             <Button

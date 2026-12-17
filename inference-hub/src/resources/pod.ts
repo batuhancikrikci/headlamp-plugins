@@ -1,7 +1,7 @@
 /** Pod helpers. */
 import { HealthSummary, isFailure } from '../utils/health';
 import { gpuCount } from '../utils/quantity';
-import { ContainerSpec } from './endpoint';
+import { ContainerSpec, podRole } from './endpoint';
 import { KubeJson } from './types';
 
 export interface ContainerStatus {
@@ -43,6 +43,27 @@ export function podReadyCount(pod: PodJson): [number, number] {
   const statuses = pod.status?.containerStatuses || [];
   const total = pod.spec?.containers?.length || statuses.length;
   return [statuses.filter(c => c.ready).length, total];
+}
+
+/**
+ * Scheduler pods that stand by for the active one. With more than one scheduler replica KServe
+ * turns on leader election: only the leader answers its readiness probe, so the others run but
+ * stay not ready until they take over.
+ */
+export function standbySchedulers(pods: PodJson[]): PodJson[] {
+  const schedulers = pods.filter(p => podRole(p.metadata.labels) === 'Scheduler');
+  const isReady = (p: PodJson) => {
+    const [ready, total] = podReadyCount(p);
+    return total > 0 && ready === total;
+  };
+  if (!schedulers.some(isReady)) return [];
+  return schedulers.filter(
+    p =>
+      !isReady(p) &&
+      !p.metadata.deletionTimestamp &&
+      p.status?.phase === 'Running' &&
+      (p.status.containerStatuses || []).every(c => !!c.state?.running)
+  );
 }
 
 export function podGpus(pod: PodJson): number {

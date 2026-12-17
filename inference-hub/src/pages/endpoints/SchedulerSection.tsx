@@ -68,10 +68,21 @@ export function SchedulerSection({ llm }: { llm: LLMInferenceServiceJson }) {
           },
           {
             name: t('Scheduler replicas'),
-            value: t('{{ready}} ready of {{want}}', {
-              ready: ready ?? 0,
-              want: overview.replicas ?? t('the KServe default'),
-            }),
+            value: (
+              <Box>
+                {t('{{ready}} ready of {{want}}', {
+                  ready: ready ?? 0,
+                  want: overview.replicas ?? t('the KServe default'),
+                })}
+                {(overview.replicas ?? 1) > 1 && (
+                  <Typography variant="caption" color="text.secondary" component="div">
+                    {t(
+                      'One scheduler is active; the others stand by and are not ready until they take over.'
+                    )}
+                  </Typography>
+                )}
+              </Box>
+            ),
             hide: !!overview.poolRef,
           },
           {

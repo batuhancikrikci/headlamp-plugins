@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import React from 'react';
-import { strategyConfig } from '../../resources/eppConfig';
+import { DEFAULT_FLOW_CONTROL, strategyConfig } from '../../resources/eppConfig';
 import { SchedulerSection } from './SchedulerSection';
 
 vi.mock('@kinvolk/headlamp-plugin/lib/CommonComponents', () => ({
@@ -64,7 +64,10 @@ describe('SchedulerSection', () => {
           metadata: { name: 'q', namespace: 'ai' },
           spec: {
             router: {
-              scheduler: { config: { inline: strategyConfig('load', '1.1.0', true) } },
+              scheduler: {
+                config: { inline: strategyConfig('load', '1.1.0', DEFAULT_FLOW_CONTROL) },
+                replicas: 2,
+              },
             },
           } as any,
           status: {
@@ -76,6 +79,8 @@ describe('SchedulerSection', () => {
     );
     expect(screen.getByText('Least busy server')).toBeTruthy();
     expect(screen.getByText('Enabled (from the spec)')).toBeTruthy();
+    expect(screen.getByText(/1 ready of 2/)).toBeTruthy();
+    expect(screen.getByText(/One scheduler is active; the others stand by/)).toBeTruthy();
     expect(screen.getByText('1.1.0, from kserve/kserve-config-llm-scheduler')).toBeTruthy();
     const classes = screen.getAllByText(/^q-/).map(e => e.textContent);
     expect(classes).toEqual(['q-critical', 'q-batch']);

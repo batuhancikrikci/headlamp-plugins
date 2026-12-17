@@ -1,10 +1,17 @@
 import { DateLabel, Link, SimpleTable } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
-import { Chip, Typography } from '@mui/material';
+import { Chip, Tooltip, Typography } from '@mui/material';
 import React from 'react';
 import { t } from '../../common/i18n';
 import { EmptyState, ForbiddenState } from '../../common/States';
 import { podRole } from '../../resources/endpoint';
-import { podGpus, podHealth, PodJson, podReadyCount, podRestarts } from '../../resources/pod';
+import {
+  podGpus,
+  podHealth,
+  PodJson,
+  podReadyCount,
+  podRestarts,
+  standbySchedulers,
+} from '../../resources/pod';
 import { StatusBadge } from '../common/StatusBadge';
 
 export function PodsTable({
@@ -32,6 +39,7 @@ export function PodsTable({
       podRole(a.metadata.labels).localeCompare(podRole(b.metadata.labels)) ||
       a.metadata.name.localeCompare(b.metadata.name)
   );
+  const standbys = new Set(standbySchedulers(pods));
   return (
     <SimpleTable
       data={sorted}
@@ -49,9 +57,18 @@ export function PodsTable({
         },
         {
           label: t('Role'),
-          getter: (p: PodJson) => (
-            <Chip size="small" variant="outlined" label={podRole(p.metadata.labels)} />
-          ),
+          getter: (p: PodJson) =>
+            standbys.has(p) ? (
+              <Tooltip
+                title={t(
+                  'Takes over when the active scheduler stops; until then it is expected to be not ready.'
+                )}
+              >
+                <Chip size="small" variant="outlined" label={t('Scheduler (standby)')} />
+              </Tooltip>
+            ) : (
+              <Chip size="small" variant="outlined" label={podRole(p.metadata.labels)} />
+            ),
         },
         { label: t('Status'), getter: (p: PodJson) => <StatusBadge summary={podHealth(p)} /> },
         {

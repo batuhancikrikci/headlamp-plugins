@@ -213,8 +213,20 @@ describe('LLMInferenceService generation', () => {
       'flowControl',
     ]);
     expect(describeScheduler(form({ schedulerStrategy: 'load', flowControl: true }))).toBe(
-      'Least busy server, flow control'
+      'Least busy server, flow control (60 s at most)'
     );
+    const bad = form({
+      schedulerStrategy: 'load',
+      eppVersion: '0.9.0',
+      flowControl: true,
+      queueTtl: 0,
+      queueLimits: { critical: 10, standard: 0, batch: 10 },
+    });
+    expect(validateStep('serving', bad)).toMatchObject({
+      queueTtl: expect.any(String),
+      queueLimits: expect.any(String),
+    });
+    expect(validateStep('serving', { ...bad, flowControl: false })).not.toHaveProperty('queueTtl');
     const [plain] = buildObjects(form({ flowControl: true }), V);
     expect((plain.spec as Record<string, any>).router.scheduler).toEqual({});
   });

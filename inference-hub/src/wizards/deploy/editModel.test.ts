@@ -372,6 +372,12 @@ describe('applyFormToEndpoint', () => {
     expect(on.router.scheduler.config.inline.featureGates).toEqual(['flowControl']);
     const read = formFromEndpoint({ ...live, spec: on }, 'LLMInferenceService').form;
     expect(read).toMatchObject({ schedulerStrategy: 'load', flowControl: true });
+    const shorter = edited({ ...live, spec: on }, { queueTtl: 30, eppVersion: '0.10.0' })
+      .spec as Record<string, any>;
+    expect(shorter.router.scheduler.config.inline.flowControl.defaultRequestTTL).toBe('30s');
+    expect(formFromEndpoint({ ...live, spec: shorter }, 'LLMInferenceService').form.queueTtl).toBe(
+      30
+    );
     const off = edited({ ...live, spec: on }, { flowControl: false, eppVersion: '0.10.0' })
       .spec as Record<string, any>;
     expect(off.router.scheduler.config.inline.featureGates).toBeUndefined();

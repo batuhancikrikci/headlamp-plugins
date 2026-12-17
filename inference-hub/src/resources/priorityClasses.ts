@@ -106,11 +106,14 @@ export function kservePoolName(service: string): string {
   return childName(service, '-inference-pool');
 }
 
-/** Request header that selects an InferenceObjective (renamed in llm-d router 1.0). */
+/**
+ * Request header that selects an InferenceObjective. llm-d router 0.9 and later read it; releases
+ * before that only know x-gateway-inference-objective, which later ones still accept.
+ */
 export function objectiveHeader(eppVersion?: string): string {
-  return versionAtLeast(eppVersion, '1.0.0')
-    ? 'x-llm-d-inference-objective'
-    : 'x-gateway-inference-objective';
+  return eppVersion && !versionAtLeast(eppVersion, '0.9.0')
+    ? 'x-gateway-inference-objective'
+    : 'x-llm-d-inference-objective';
 }
 
 export interface PriorityTarget {

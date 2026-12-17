@@ -3,6 +3,8 @@
  * Everything here is pure so it can be unit tested.
  */
 import {
+  DEFAULT_FLOW_CONTROL,
+  FlowControlSettings,
   lintEppConfig,
   PRECISE_ENV,
   SchedulerStrategy,
@@ -10,7 +12,11 @@ import {
   strategyConfig,
 } from '../../resources/eppConfig';
 import { ScalingActuator } from '../../resources/kserveFeatures';
-import { kservePoolName, priorityObjectives } from '../../resources/priorityClasses';
+import {
+  kservePoolName,
+  PRIORITY_CLASSES,
+  priorityObjectives,
+} from '../../resources/priorityClasses';
 import { KubeJson } from '../../resources/types';
 import { shellWords } from '../../utils/args';
 import { uriScheme } from '../../utils/modelInfo';
@@ -66,6 +72,10 @@ export interface DeployForm {
   eppVersion: string;
   /** Flow control in the config of a template strategy: queue requests by priority. */
   flowControl: boolean;
+  /** Seconds a request may wait in the scheduler's queue. */
+  queueTtl: number;
+  /** Requests that may wait per priority class, by the suffix of the class. */
+  queueLimits: Record<string, number>;
   /** Create the Critical / Standard / Batch InferenceObjectives with the service (new only). */
   priorityClasses: boolean;
   profiles: string[];
@@ -124,6 +134,8 @@ export function defaultForm(namespace: string): DeployForm {
     schedulerMemory: '',
     eppVersion: '',
     flowControl: false,
+    queueTtl: DEFAULT_FLOW_CONTROL.ttl,
+    queueLimits: { ...DEFAULT_FLOW_CONTROL.queueLimits },
     priorityClasses: false,
     profiles: [],
     prefillDecode: false,
@@ -161,6 +173,8 @@ export const SCHEDULER_KEYS = [
   'schedulerCpu',
   'schedulerMemory',
   'flowControl',
+  'queueTtl',
+  'queueLimits',
 ] as const;
 
 /** Form fields of the LLMInferenceService autoscaler (besides the replica range). */
@@ -334,6 +348,19 @@ function schedulerErrors(form: DeployForm): Errors {
       e.flowControl = 'The llm-d router version is unknown, so the config cannot be written.';
     }
   }
+  if (usesFlowControl(form)) {
+    if (!Number.isInteger(form.queueTtl) || form.queueTtl < 1) {
+      e.queueTtl = 'Enter 1 or more seconds.';
+    }
+    if (
+      PRIORITY_CLASSES.some(c => {
+        const limit = form.queueLimits[c.suffix];
+        return !Number.isInteger(limit) || limit < 1;
+      })
+    ) {
+      e.queueLimits = 'Enter 1 or more requests for every class.';
+    }
+  }
   if (!Number.isInteger(form.schedulerReplicas) || form.schedulerReplicas < 0) {
     e.schedulerReplicas = 'Enter 1 or more, or leave it empty.';
   }
@@ -387,12 +414,17 @@ export function llmContainer(form: DeployForm) {
   };
 }
 
+/** The flow control settings of the form; undefined when it is off. */
+export function flowControlOf(form: DeployForm): FlowControlSettings | undefined {
+  return usesFlowControl(form) ? { ttl: form.queueTtl, queueLimits: form.queueLimits } : undefined;
+}
+
 /** spec.router.scheduler.config for the strategy; undefined for KServe's default. */
 export function schedulerConfigFor(form: DeployForm): Record<string, unknown> | undefined {
   switch (form.schedulerStrategy) {
     case 'load':
     case 'precise': {
-      const inline = strategyConfig(form.schedulerStrategy, form.eppVersion, form.flowControl);
+      const inline = strategyConfig(form.schedulerStrategy, form.eppVersion, flowControlOf(form));
       return inline ? { inline } : undefined;
     }
     case 'configMap':
@@ -505,7 +537,7 @@ export function describeScheduler(form: DeployForm): string {
       ? `${STRATEGY_LABELS.configMap} (${form.schedulerConfigMap}/${form.schedulerConfigKey})`
       : STRATEGY_LABELS[form.schedulerStrategy],
   ];
-  if (usesFlowControl(form)) parts.push('flow control');
+  if (usesFlowControl(form)) parts.push(`flow control (${form.queueTtl} s at most)`);
   if (form.schedulerReplicas > 0) parts.push(`${form.schedulerReplicas} replica(s)`);
   if (form.schedulerCpu || form.schedulerMemory) {
     parts.push([form.schedulerCpu, form.schedulerMemory].filter(Boolean).join(' / '));

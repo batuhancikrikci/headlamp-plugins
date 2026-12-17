@@ -202,6 +202,9 @@ function schedulerFields(scheduler: Json): Partial<DeployForm> {
     flowControl:
       (recognized.strategy === 'load' || recognized.strategy === 'precise') &&
       !!recognized.flowControl,
+    ...(recognized.flow
+      ? { queueTtl: recognized.flow.ttl, queueLimits: recognized.flow.queueLimits }
+      : {}),
   };
 }
 
@@ -270,7 +273,9 @@ function applyScheduler(scheduler: Json, original: DeployForm, form: DeployForm)
       'schedulerConfigMap',
       'schedulerConfigKey',
       'schedulerConfigYaml',
-      'flowControl'
+      'flowControl',
+      'queueTtl',
+      'queueLimits'
     )
   ) {
     setOrDelete(scheduler, 'config', schedulerConfigFor(form));

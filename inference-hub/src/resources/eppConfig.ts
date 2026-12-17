@@ -13,6 +13,7 @@
  */
 import * as yaml from 'js-yaml';
 import { parseArgEntries, serializeArgs } from '../utils/args';
+import { PRIORITY_CLASSES } from './priorityClasses';
 import { parseVersion, versionAtLeast } from './scheduler';
 
 type Json = Record<string, any>;
@@ -181,15 +182,64 @@ function preciseConfig(eppVersion: string): Json {
 /** Feature gate of flow control (queueing by priority when the pool is saturated). */
 export const FLOW_CONTROL_GATE = 'flowControl';
 
+/** Flow control of the configs the wizard writes. */
+export interface FlowControlSettings {
+  /** Seconds a request may wait in the scheduler before it is refused. */
+  ttl: number;
+  /** Requests that may wait per priority class, by the suffix of the class (PRIORITY_CLASSES). */
+  queueLimits: Record<string, number>;
+}
+
+/** Requests that may wait per priority: the default of llm-d router 0.10 and later. */
+export const DEFAULT_QUEUE_LIMIT = 5000;
+
+/**
+ * The defaults of llm-d router 0.10 and later, written out because 0.9 (KServe 0.20) has no time
+ * limit: there a request waits until the client gives up.
+ */
+export const DEFAULT_FLOW_CONTROL: FlowControlSettings = {
+  ttl: 60,
+  queueLimits: Object.fromEntries(PRIORITY_CLASSES.map(c => [c.suffix, DEFAULT_QUEUE_LIMIT])),
+};
+
+/**
+ * The flowControl section: a band per priority class, and the template of the bands the endpoint
+ * picker adds for other priorities. The fields exist in every release since 0.9.
+ */
+function flowControlSection(flow: FlowControlSettings): Json {
+  return {
+    defaultRequestTTL: `${flow.ttl}s`,
+    defaultPriorityBand: { maxRequests: String(DEFAULT_QUEUE_LIMIT) },
+    priorityBands: PRIORITY_CLASSES.map(c => ({
+      priority: c.priority,
+      maxRequests: String(flow.queueLimits[c.suffix] ?? DEFAULT_QUEUE_LIMIT),
+    })),
+  };
+}
+
+/** The settings behind a flowControl section the wizard wrote; undefined for any other. */
+function readFlowControl(config: Json): FlowControlSettings | undefined {
+  const section = config.flowControl;
+  const ttl = /^(\d+)s$/.exec(String(section?.defaultRequestTTL ?? ''));
+  if (!ttl || !Array.isArray(section.priorityBands)) return undefined;
+  const queueLimits: Record<string, number> = {};
+  for (const c of PRIORITY_CLASSES) {
+    const band = (section.priorityBands as Json[]).find(b => b?.priority === c.priority);
+    const limit = Number(band?.maxRequests);
+    if (!Number.isInteger(limit)) return undefined;
+    queueLimits[c.suffix] = limit;
+  }
+  return { ttl: Number(ttl[1]), queueLimits };
+}
+
 /**
  * The EndpointPickerConfig a template strategy writes; undefined for the other strategies. With
- * flow control the config turns on its feature gate, as KServe's flow control tests do for every
- * release; the endpoint picker then uses its default priority bands and saturation detector.
+ * flow control the config turns on its feature gate and sets the queue limits.
  */
 export function strategyConfig(
   strategy: SchedulerStrategy,
   eppVersion?: string,
-  flowControl = false
+  flow?: FlowControlSettings
 ): Json | undefined {
   if (!parseVersion(eppVersion)) return undefined;
   const config =
@@ -198,15 +248,21 @@ export function strategyConfig(
       : strategy === 'precise'
       ? preciseConfig(eppVersion!)
       : undefined;
-  if (!config || !flowControl) return config;
+  if (!config || !flow) return config;
   const { apiVersion, kind, ...rest } = config;
-  return { apiVersion, kind, featureGates: [FLOW_CONTROL_GATE], ...rest };
+  return {
+    apiVersion,
+    kind,
+    featureGates: [FLOW_CONTROL_GATE],
+    ...rest,
+    flowControl: flowControlSection(flow),
+  };
 }
 
 /**
  * Whether flow control can be switched on for a strategy: the wizard turns it on in the configs
- * it writes. It is not set with a command line flag, because KServe replaces the whole argument
- * list of the scheduler container when the service sets one.
+ * it writes, where it also sets the queue limits. A --feature-gates flag could turn it on for
+ * KServe's default config, but only from llm-d router 1.0 on and without the limits.
  */
 export function flowControlAvailability(
   strategy: SchedulerStrategy
@@ -261,6 +317,8 @@ export function recognizeStrategy(config: Json | undefined): {
   yaml?: string;
   /** The inline config turns flow control on. */
   flowControl?: boolean;
+  /** Its settings, for a config the wizard wrote. */
+  flow?: FlowControlSettings;
 } {
   if (config?.ref?.name) {
     return {
@@ -271,13 +329,12 @@ export function recognizeStrategy(config: Json | undefined): {
   const inline = config?.inline;
   if (!inline || typeof inline !== 'object') return { strategy: 'default' };
   const text = canonical(inline);
+  const flow = configFlowControl(inline) ? readFlowControl(inline) : undefined;
   for (const strategy of ['load', 'precise'] as const) {
     for (const release of TEMPLATE_RELEASES) {
       for (const version of [release, '1.1.0']) {
-        for (const flowControl of [false, true]) {
-          if (text === canonical(strategyConfig(strategy, version, flowControl))) {
-            return { strategy, flowControl };
-          }
+        if (text === canonical(strategyConfig(strategy, version, flow))) {
+          return flow ? { strategy, flowControl: true, flow } : { strategy, flowControl: false };
         }
       }
     }

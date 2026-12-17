@@ -110,10 +110,34 @@ describe('SchedulerPanel', () => {
     expect((screen.getByLabelText('Flow control') as HTMLInputElement).disabled).toBe(true);
   });
 
+  it('sets the queue limits of flow control and explains the standby schedulers', () => {
+    const onForm = vi.fn();
+    render(
+      <Harness
+        eppVersion="0.9.0"
+        onForm={onForm}
+        patch={{ schedulerStrategy: 'load', flowControl: true }}
+      />
+    );
+    const wait = screen.getByLabelText('Longest wait (seconds)') as HTMLInputElement;
+    expect(wait.value).toBe('60');
+    fireEvent.change(wait, { target: { value: '30' } });
+    fireEvent.change(screen.getByLabelText('Batch queue'), { target: { value: '50' } });
+    expect(onForm).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        queueTtl: 30,
+        queueLimits: { critical: 5000, standard: 5000, batch: 50 },
+      })
+    );
+    expect(screen.queryByText(/KServe runs one active scheduler/)).toBeNull();
+    fireEvent.change(screen.getByLabelText('Scheduler replicas'), { target: { value: '2' } });
+    expect(screen.getByText(/KServe runs one active scheduler/)).toBeTruthy();
+  });
+
   it('creates priority classes with a new service and warns without flow control', () => {
     const onForm = vi.fn();
     render(<Harness eppVersion="0.10.0" onForm={onForm} objectives />);
-    expect(screen.getByText(/x-gateway-inference-objective/)).toBeTruthy();
+    expect(screen.getByText(/x-llm-d-inference-objective/)).toBeTruthy();
     fireEvent.click(screen.getByLabelText('Create priority classes with the service'));
     expect(onForm).toHaveBeenLastCalledWith(expect.objectContaining({ priorityClasses: true }));
     expect(screen.getByText('m-critical')).toBeTruthy();

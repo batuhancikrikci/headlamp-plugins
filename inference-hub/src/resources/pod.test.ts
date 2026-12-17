@@ -1,5 +1,5 @@
 import { fromLLMInferenceService } from './endpoint';
-import { podGpus, podHealth, PodJson } from './pod';
+import { podGpus, podHealth, PodJson, standbySchedulers } from './pod';
 import { endpointsUsingProfile, summarizeProfile } from './profile';
 
 function pod(status: PodJson['status'], extra: Partial<PodJson> = {}): PodJson {
@@ -12,6 +12,36 @@ function pod(status: PodJson['status'], extra: Partial<PodJson> = {}): PodJson {
     ...extra,
   };
 }
+
+describe('standbySchedulers', () => {
+  const scheduler = (name: string, ready: boolean, waiting?: string) =>
+    pod(
+      {
+        phase: 'Running',
+        containerStatuses: [
+          {
+            name: 'main',
+            ready,
+            restartCount: 0,
+            state: waiting ? { waiting: { reason: waiting } } : { running: {} },
+          },
+        ],
+      },
+      {
+        metadata: {
+          name,
+          labels: { 'app.kubernetes.io/component': 'llminferenceservice-router-scheduler' },
+        },
+      }
+    );
+
+  it('finds the schedulers that wait for the active one', () => {
+    const pods = [scheduler('a', true), scheduler('b', false), scheduler('c', false, 'Error')];
+    expect(standbySchedulers(pods).map(p => p.metadata.name)).toEqual(['b']);
+    // Without an active scheduler nothing stands by: they are starting or failing.
+    expect(standbySchedulers([scheduler('a', false), scheduler('b', false)])).toEqual([]);
+  });
+});
 
 describe('podHealth', () => {
   it('is ready when running with all containers ready', () => {

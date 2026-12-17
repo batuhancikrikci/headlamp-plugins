@@ -11,7 +11,7 @@
 import type { EventJson } from '../components/detail/EventsPanel';
 import type { LocalModelCacheJson } from '../resources/catalog';
 import type { ModelEndpoint } from '../resources/endpoint';
-import type { PodJson } from '../resources/pod';
+import { PodJson, standbySchedulers } from '../resources/pod';
 import type { Condition } from '../resources/types';
 
 export type CheckStatus = 'pass' | 'fail' | 'warn' | 'progress' | 'unknown' | 'skipped';
@@ -440,7 +440,18 @@ function checkRouter(input: DiagnosisInput, stopped: boolean): Finding | null {
     raw.status?.workloads?.scheduler?.readyReplicas ??
     schedulers.filter(p => (p.status?.containerStatuses || []).every(c => c.ready)).length;
   if (ready > 0) {
-    return { ...base, status: 'pass', summary: 'The endpoint picker is running.', evidence: [] };
+    const standbys = standbySchedulers(input.pods || []);
+    return {
+      ...base,
+      status: 'pass',
+      summary: standbys.length
+        ? `The endpoint picker is running. ${plural(
+            standbys.length,
+            'standby pod'
+          )} not ready, as expected: only the active scheduler reports ready.`
+        : 'The endpoint picker is running.',
+      evidence: [],
+    };
   }
   const failing = schedulers.filter(p =>
     (p.status?.containerStatuses || []).some(

@@ -1,5 +1,6 @@
 import {
   configFlowControl,
+  DEFAULT_FLOW_CONTROL,
   flowControlAvailability,
   lintEppConfig,
   recognizeStrategy,
@@ -85,8 +86,17 @@ describe('recognizeStrategy', () => {
 
 describe('flow control', () => {
   it('turns on the feature gate in the template configs only', () => {
-    const on = strategyConfig('load', '0.9.0', true)!;
+    const on = strategyConfig('load', '0.9.0', DEFAULT_FLOW_CONTROL)!;
     expect(on.featureGates).toEqual(['flowControl']);
+    expect(on.flowControl).toEqual({
+      defaultRequestTTL: '60s',
+      defaultPriorityBand: { maxRequests: '5000' },
+      priorityBands: [
+        { priority: 100, maxRequests: '5000' },
+        { priority: 0, maxRequests: '5000' },
+        { priority: -10, maxRequests: '5000' },
+      ],
+    });
     expect(Object.keys(on).slice(0, 3)).toEqual(['apiVersion', 'kind', 'featureGates']);
     expect(strategyConfig('load', '0.9.0')!.featureGates).toBeUndefined();
     expect(lintEppConfig(JSON.stringify(on), '0.9.0').errors).toEqual([]);
@@ -97,9 +107,11 @@ describe('flow control', () => {
 
   it('recognizes it in the configs the wizard writes and in others', () => {
     for (const v of ['0.9.0', '0.10.0', '1.1.0']) {
-      expect(recognizeStrategy({ inline: strategyConfig('precise', v, true) })).toEqual({
+      const flow = { ttl: 90, queueLimits: { critical: 500, standard: 200, batch: 50 } };
+      expect(recognizeStrategy({ inline: strategyConfig('precise', v, flow) })).toEqual({
         strategy: 'precise',
         flowControl: true,
+        flow,
       });
     }
     expect(recognizeStrategy({ inline: strategyConfig('load', '1.0.0') }).flowControl).toBe(false);
@@ -107,6 +119,15 @@ describe('flow control', () => {
       inline: { kind: 'EndpointPickerConfig', featureGates: ['flowControl'] },
     });
     expect(custom).toMatchObject({ strategy: 'custom', flowControl: true });
+    // Only the feature gate, or limits the form cannot show: kept as a custom config.
+    const gateOnly = { ...strategyConfig('load', '0.9.0')!, featureGates: ['flowControl'] };
+    expect(recognizeStrategy({ inline: gateOnly })).toMatchObject({
+      strategy: 'custom',
+      flowControl: true,
+    });
+    const other = strategyConfig('load', '0.9.0', DEFAULT_FLOW_CONTROL)!;
+    other.flowControl.maxRequests = '9';
+    expect(recognizeStrategy({ inline: other }).strategy).toBe('custom');
     expect(configFlowControl({ featureGates: ['flowControl=true', 'flowControl=false'] })).toBe(
       false
     );
@@ -170,7 +191,10 @@ describe('schedulerOverview', () => {
       flowControlFrom: 'spec',
     });
     expect(
-      schedulerOverview({ config: { inline: strategyConfig('load', '0.9.0', true) }, replicas: 2 })
+      schedulerOverview({
+        config: { inline: strategyConfig('load', '0.9.0', DEFAULT_FLOW_CONTROL) },
+        replicas: 2,
+      })
     ).toMatchObject({ strategy: 'load', replicas: 2, flowControl: 'Enabled' });
     expect(schedulerOverview({ config: { ref: { name: 'cm', key: 'k' } } }).flowControl).toBe(
       'Unknown'

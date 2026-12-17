@@ -19,12 +19,16 @@ All notable changes to the Inference Hub plugin are documented here. The format 
   `InferencePool` instead.
 - Flow control (queueing requests by priority while the model servers are saturated) can be
   switched on for the least busy and precise prefix cache configs, as
-  `featureGates: [flowControl]` in the config.
+  `featureGates: [flowControl]` in the config. The longest time a request may wait (60 seconds) and
+  the requests that may wait per priority class (5000) are written with it and can be changed:
+  llm-d router 0.9 (KServe 0.20) has no time limit of its own.
 - Priority classes: a new service can get Critical (100), Standard (0) and Batch (-10)
   `InferenceObjective`s for its pool, owned by it so they are deleted with it. The step shows the
-  header that picks a class for the llm-d router release (`x-gateway-inference-objective` before
-  1.0, `x-llm-d-inference-objective` from 1.0) and warns when flow control is off. The edit form
-  lists the objectives of the pool and creates the missing classes.
+  header that picks a class (`x-llm-d-inference-objective`) and warns when flow control is off. The
+  edit form lists the objectives of the pool and creates the missing classes.
+- With more than one scheduler replica KServe keeps one active and the others as standbys that are
+  not ready until they take over. The scheduler replicas field explains it, and the pods table, the
+  llm-d scheduler section and Diagnose show those pods as standbys instead of a problem.
 - The Playground can pick a priority class for requests through the gateway when the pool of an
   `LLMInferenceService` has `InferenceObjective`s.
 - The endpoint page of a service with the llm-d scheduler has an llm-d scheduler section: how it
