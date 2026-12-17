@@ -192,7 +192,7 @@ function LlmAutoscaler({ form, update, errors, features, editing }: StepProps) {
               <Grid item xs={12}>
                 <Alert severity="info">
                   {t(
-                    'Flow control is on: the requests it queues wait in the scheduler, not in vLLM, so this trigger does not count them while the servers are saturated. Recent llm-d router releases export that queue as llm_d_epp_flow_control_queue_size; add it to your own trigger if Prometheus scrapes the scheduler.'
+                    'Flow control is on: the requests it queues wait in the scheduler, not in vLLM, so this trigger does not count them while the servers are saturated. The scheduler exports that queue as llm_d_epp_flow_control_queue_size; add it to your own trigger if Prometheus scrapes the scheduler.'
                   )}
                 </Alert>
               </Grid>

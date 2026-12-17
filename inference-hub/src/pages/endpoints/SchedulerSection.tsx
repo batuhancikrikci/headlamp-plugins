@@ -9,8 +9,9 @@ import { useResourceList } from '../../hooks/useLive';
 import { useSchedulerEnv } from '../../hooks/useSchedulerEnv';
 import { LLMInferenceServiceJson } from '../../resources/endpoint';
 import { EXPERIMENTAL_FLAG, schedulerOverview, STRATEGY_LABELS } from '../../resources/eppConfig';
-import { ObjectiveJson, objectiveTargetsPool } from '../../resources/inference';
+import { InferencePoolJson, ObjectiveJson, objectiveTargetsPool } from '../../resources/inference';
 import { kservePoolName, objectiveHeader } from '../../resources/priorityClasses';
+import { FlowControlTraffic } from './FlowControlTraffic';
 
 /**
  * The llm-d scheduler of an LLMInferenceService: how it routes, the llm-d router release, flow
@@ -27,6 +28,11 @@ export function SchedulerSection({ llm }: { llm: LLMInferenceServiceJson }) {
     spec && namespace ? { namespace } : null,
     60000
   );
+  const pools = useResourceList<InferencePoolJson>(
+    'inferencepools',
+    spec && namespace ? { namespace } : null,
+    60000
+  );
   if (!spec) return null;
   const overview = schedulerOverview(spec, status, env.eppVersion);
   const poolName =
@@ -35,6 +41,12 @@ export function SchedulerSection({ llm }: { llm: LLMInferenceServiceJson }) {
     objectiveTargetsPool(o, { name: poolName, namespace })
   );
   const ready = llm.status?.workloads?.scheduler?.readyReplicas;
+  const failOpen = pools.items.some(
+    p =>
+      p.metadata.name === poolName &&
+      p.metadata.namespace === namespace &&
+      p.spec?.endpointPickerRef?.failureMode === 'FailOpen'
+  );
 
   return (
     <SectionBox title={t('llm-d scheduler')}>
@@ -100,10 +112,20 @@ export function SchedulerSection({ llm }: { llm: LLMInferenceServiceJson }) {
           },
           {
             name: t('Flow control'),
-            value:
-              overview.flowControlFrom === 'status'
-                ? t('{{state}} (reported by KServe)', { state: t(overview.flowControl) })
-                : t('{{state}} (from the spec)', { state: t(overview.flowControl) }),
+            value: (
+              <Box>
+                {overview.flowControlFrom === 'status'
+                  ? t('{{state}} (reported by KServe)', { state: t(overview.flowControl) })
+                  : t('{{state}} (from the spec)', { state: t(overview.flowControl) })}
+                {failOpen && overview.flowControl === 'Enabled' && (
+                  <Typography variant="caption" color="text.secondary" component="div">
+                    {t(
+                      'While the gateway cannot reach the scheduler it sends requests to any server, without queue or priorities (failureMode FailOpen of the InferencePool).'
+                    )}
+                  </Typography>
+                )}
+              </Box>
+            ),
           },
           {
             name: t('Priority classes'),
@@ -129,6 +151,14 @@ export function SchedulerSection({ llm }: { llm: LLMInferenceServiceJson }) {
           },
         ]}
       />
+      {overview.flowControl !== 'Disabled' && (
+        <FlowControlTraffic
+          namespace={namespace}
+          pool={poolName}
+          priorities={ofPool.map(o => o.spec?.priority ?? 0)}
+          onlyWithData={overview.flowControl === 'Unknown'}
+        />
+      )}
     </SectionBox>
   );
 }

@@ -47,6 +47,11 @@ All notable changes to the Inference Hub plugin are documented here. The format 
 - The endpoint page of a service with the llm-d scheduler has an llm-d scheduler section: how it
   routes, the llm-d router release, the scheduler replicas, flow control (as KServe reports it
   where it does, otherwise read from the spec) and the priority classes of its pool.
+- With flow control on, that section shows the saturation of the servers and, per priority class, the
+  requests waiting now and the requests, waiting time (p95) and refusals of the last hour, from the
+  metrics of the scheduler in Prometheus. It warns when no request uses a class and notes that the
+  gateway sends requests on without priorities while it cannot reach the scheduler. The README has a
+  `ServiceMonitor` example.
 - The Inference Gateway page can delete an `InferenceObjective`, after a confirmation that names
   every pool it applies to when there is more than one.
 
