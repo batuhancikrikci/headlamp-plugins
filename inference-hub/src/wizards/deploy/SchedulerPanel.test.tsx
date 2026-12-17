@@ -121,6 +121,7 @@ describe('SchedulerPanel', () => {
     );
     const wait = screen.getByLabelText('Longest wait (seconds)') as HTMLInputElement;
     expect(wait.value).toBe('60');
+    expect(screen.getByText(/served in turn.*x-llm-d-inference-fairness-id/)).toBeTruthy();
     fireEvent.change(wait, { target: { value: '30' } });
     fireEvent.change(screen.getByLabelText('Batch queue'), { target: { value: '50' } });
     expect(onForm).toHaveBeenLastCalledWith(

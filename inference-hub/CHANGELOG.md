@@ -21,7 +21,10 @@ All notable changes to the Inference Hub plugin are documented here. The format 
   switched on for the least busy and precise prefix cache configs, as
   `featureGates: [flowControl]` in the config. The longest time a request may wait (60 seconds) and
   the requests that may wait per priority class (5000) are written with it and can be changed:
-  llm-d router 0.9 (KServe 0.20) has no time limit of its own.
+  llm-d router 0.9 (KServe 0.20) has no time limit of its own. Teams of the same priority, told
+  apart by the `x-llm-d-inference-fairness-id` header, are served in turn.
+- The check of a typed `EndpointPickerConfig` finds flow control policies and saturation detectors
+  that are missing from `plugins`, which stops the endpoint picker.
 - Priority classes: a new service can get Critical (100), Standard (0) and Batch (-10)
   `InferenceObjective`s for its pool, owned by it so they are deleted with it. The step shows the
   header that picks a class (`x-llm-d-inference-objective`) and warns when flow control is off. The

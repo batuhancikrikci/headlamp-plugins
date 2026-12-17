@@ -86,17 +86,21 @@ describe('recognizeStrategy', () => {
 
 describe('flow control', () => {
   it('turns on the feature gate in the template configs only', () => {
+    const fairnessPolicyRef = 'round-robin-fairness-policy';
     const on = strategyConfig('load', '0.9.0', DEFAULT_FLOW_CONTROL)!;
     expect(on.featureGates).toEqual(['flowControl']);
     expect(on.flowControl).toEqual({
       defaultRequestTTL: '60s',
-      defaultPriorityBand: { maxRequests: '5000' },
+      defaultPriorityBand: { maxRequests: '5000', fairnessPolicyRef },
       priorityBands: [
-        { priority: 100, maxRequests: '5000' },
-        { priority: 0, maxRequests: '5000' },
-        { priority: -10, maxRequests: '5000' },
+        { priority: 100, maxRequests: '5000', fairnessPolicyRef },
+        { priority: 0, maxRequests: '5000', fairnessPolicyRef },
+        { priority: -10, maxRequests: '5000', fairnessPolicyRef },
       ],
     });
+    // A policy the bands refer to has to be in plugins, and is no part of a scheduling profile.
+    expect(on.plugins).toContainEqual({ type: fairnessPolicyRef });
+    expect(lintEppConfig(JSON.stringify(on), '0.9.0').errors).toEqual([]);
     expect(Object.keys(on).slice(0, 3)).toEqual(['apiVersion', 'kind', 'featureGates']);
     expect(strategyConfig('load', '0.9.0')!.featureGates).toBeUndefined();
     expect(lintEppConfig(JSON.stringify(on), '0.9.0').errors).toEqual([]);
@@ -153,6 +157,13 @@ describe('lintEppConfig', () => {
     );
     const flow = `${base}flowControl:\n  defaultRequestTTL: 30s\n`;
     expect(lintEppConfig(flow, '1.0.0').errors[0]).toMatch(/featureGates/);
+    // Policies and detectors have to be in plugins, except the ones the endpoint picker adds.
+    const band = (ref: string) =>
+      `${base}featureGates: [flowControl]\nflowControl:\n  priorityBands:\n  - priority: 0\n    fairnessPolicyRef: ${ref}\n`;
+    expect(lintEppConfig(band('round-robin-fairness-policy'), '1.0.0').errors[0]).toMatch(
+      /flowControl refers to round-robin-fairness-policy/
+    );
+    expect(lintEppConfig(band('global-strict-fairness-policy'), '1.0.0').errors).toEqual([]);
   });
 
   it('knows removed plugins and the ones KServe migrates', () => {

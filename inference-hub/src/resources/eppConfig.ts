@@ -203,16 +203,26 @@ export const DEFAULT_FLOW_CONTROL: FlowControlSettings = {
 };
 
 /**
+ * Serves the flows of one priority in turn. A flow is the team a request names (its fairness ID);
+ * the default policy of the endpoint picker does not tell teams apart.
+ */
+const FAIRNESS_POLICY = 'round-robin-fairness-policy';
+
+/**
  * The flowControl section: a band per priority class, and the template of the bands the endpoint
  * picker adds for other priorities. The fields exist in every release since 0.9.
  */
 function flowControlSection(flow: FlowControlSettings): Json {
   return {
     defaultRequestTTL: `${flow.ttl}s`,
-    defaultPriorityBand: { maxRequests: String(DEFAULT_QUEUE_LIMIT) },
+    defaultPriorityBand: {
+      maxRequests: String(DEFAULT_QUEUE_LIMIT),
+      fairnessPolicyRef: FAIRNESS_POLICY,
+    },
     priorityBands: PRIORITY_CLASSES.map(c => ({
       priority: c.priority,
       maxRequests: String(flow.queueLimits[c.suffix] ?? DEFAULT_QUEUE_LIMIT),
+      fairnessPolicyRef: FAIRNESS_POLICY,
     })),
   };
 }
@@ -234,7 +244,8 @@ function readFlowControl(config: Json): FlowControlSettings | undefined {
 
 /**
  * The EndpointPickerConfig a template strategy writes; undefined for the other strategies. With
- * flow control the config turns on its feature gate and sets the queue limits.
+ * flow control the config turns on its feature gate, sets the queue limits and serves the teams of
+ * a priority in turn.
  */
 export function strategyConfig(
   strategy: SchedulerStrategy,
@@ -249,11 +260,12 @@ export function strategyConfig(
       ? preciseConfig(eppVersion!)
       : undefined;
   if (!config || !flow) return config;
-  const { apiVersion, kind, ...rest } = config;
+  const { apiVersion, kind, plugins, ...rest } = config;
   return {
     apiVersion,
     kind,
     featureGates: [FLOW_CONTROL_GATE],
+    plugins: [...plugins, { type: FAIRNESS_POLICY }],
     ...rest,
     flowControl: flowControlSection(flow),
   };
@@ -366,6 +378,26 @@ const MIGRATED_BY_KSERVE = new Set([
   'disagg-headers-handler',
 ]);
 
+/** Plugins the endpoint picker adds itself when a flowControl section refers to them. */
+const FLOW_CONTROL_BUILT_IN = new Set([
+  'fcfs-ordering-policy',
+  'global-strict-fairness-policy',
+  'utilization-detector',
+]);
+
+/** The plugins a flowControl section refers to. */
+function flowControlRefs(section: Json): string[] {
+  const bands = [
+    section.defaultPriorityBand,
+    section.defaultNegativePriorityBand,
+    ...(Array.isArray(section.priorityBands) ? section.priorityBands : []),
+  ] as Array<Json | undefined>;
+  return [
+    ...bands.flatMap(b => [b?.fairnessPolicyRef, b?.orderingPolicyRef]),
+    section.saturationDetector?.pluginRef,
+  ].filter((ref): ref is string => typeof ref === 'string' && !!ref);
+}
+
 export interface EppLint {
   errors: string[];
   warnings: string[];
@@ -446,6 +478,13 @@ export function lintEppConfig(text: string, eppVersion?: string): EppLint {
   const gates = Array.isArray(cfg.featureGates) ? (cfg.featureGates as unknown[]) : [];
   if (cfg.flowControl && !gates.some(g => String(g).split('=')[0] === FLOW_CONTROL_GATE)) {
     errors.push('flowControl needs featureGates: [flowControl].');
+  }
+  if (cfg.flowControl && typeof cfg.flowControl === 'object') {
+    for (const ref of new Set(flowControlRefs(cfg.flowControl))) {
+      if (!names.has(ref) && !FLOW_CONTROL_BUILT_IN.has(ref)) {
+        errors.push(`flowControl refers to ${ref}, which is not in plugins.`);
+      }
+    }
   }
   return { errors, warnings, value: errors.length ? undefined : cfg };
 }

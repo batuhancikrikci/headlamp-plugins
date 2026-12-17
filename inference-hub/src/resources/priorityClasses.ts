@@ -116,6 +116,9 @@ export function objectiveHeader(eppVersion?: string): string {
     : 'x-llm-d-inference-objective';
 }
 
+/** Request header that names the team of a request; the teams of a priority are served in turn. */
+export const FAIRNESS_HEADER = 'x-llm-d-inference-fairness-id';
+
 export interface PriorityTarget {
   name: string;
   namespace: string;

@@ -27,7 +27,7 @@ import {
   strategyConfig,
   withPreciseArgs,
 } from '../../resources/eppConfig';
-import { PRIORITY_CLASSES } from '../../resources/priorityClasses';
+import { FAIRNESS_HEADER, PRIORITY_CLASSES } from '../../resources/priorityClasses';
 import { KubeJson } from '../../resources/types';
 import { PriorityClasses } from './PriorityClasses';
 import { fieldError, StepProps } from './stepTypes';
@@ -233,6 +233,12 @@ function QueueFields({ form, update, errors }: Pick<StepProps, 'form' | 'update'
       <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
         {t(
           'The queues hold the requests of priority 100, 0 and -10 that wait for a server; other priorities get a queue of 5000 each. A request is refused when its queue is full (429) or when it waited too long (503 with llm-d router 0.9, 429 later). Shorter queues refuse sooner instead of letting clients wait.'
+        )}
+      </Typography>
+      <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
+        {t(
+          'Teams of the same priority are served in turn, so one busy team does not hold up the others (round-robin-fairness-policy). A team is the value of the request header {{header}}; requests without it count as one team.',
+          { header: FAIRNESS_HEADER }
         )}
       </Typography>
     </Box>
