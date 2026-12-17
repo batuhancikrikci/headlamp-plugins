@@ -33,7 +33,8 @@ import {
 import { FAIRNESS_HEADER, PRIORITY_CLASSES } from '../../resources/priorityClasses';
 import { versionAtLeast } from '../../resources/scheduler';
 import { KubeJson } from '../../resources/types';
-import { DeployForm } from './deployModel';
+import { withArg } from '../../utils/args';
+import { DeployForm, MAX_NUM_SEQS, maxNumSeqs } from './deployModel';
 import { PriorityClasses } from './PriorityClasses';
 import { fieldError, StepProps } from './stepTypes';
 
@@ -209,6 +210,11 @@ const SATURATION: Array<{ id: DeployForm['saturation']; label: string; help: str
     label: 'A number of requests per server',
     help: 'A server is full when the scheduler has sent it this many requests (concurrency-detector). It reacts at once and keeps the queue in the scheduler, where priorities apply. It does not see the KV cache, so measure the number first.',
   },
+  {
+    id: 'queue',
+    label: 'Requests waiting in vLLM, with a limit of running requests',
+    help: 'vLLM runs at most a set number of requests (--max-num-seqs), and a server is full as soon as requests wait in vLLM (utilization-detector). The queue stays in the scheduler, where priorities apply, judged by what vLLM reports rather than by the count of the scheduler. The scheduler reads the metrics every 50 ms, so a burst can put a few requests in the queue of vLLM first.',
+  },
 ];
 
 /** When the servers count as saturated, which is when requests start to wait by priority. */
@@ -257,6 +263,50 @@ function SaturationFields({ form, update, errors }: Pick<StepProps, 'form' | 'up
           </Typography>
         </Box>
       )}
+      {form.saturation === 'queue' && (
+        <QueueDepthFields form={form} update={update} errors={errors} />
+      )}
+    </Box>
+  );
+}
+
+/** The requests vLLM runs at once and the waiting requests that make a server full. */
+function QueueDepthFields({ form, update, errors }: Pick<StepProps, 'form' | 'update' | 'errors'>) {
+  const running = maxNumSeqs(form);
+  return (
+    <Box sx={{ mt: 1.5 }}>
+      <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
+        <TextField
+          sx={{ width: 240 }}
+          type="number"
+          label={t('Running requests per server')}
+          value={Number.isNaN(running) ? '' : running}
+          onChange={e => {
+            const n = Number(e.target.value);
+            update({
+              extraArgs: withArg(
+                form.extraArgs,
+                MAX_NUM_SEQS,
+                Number.isInteger(n) && n > 0 ? String(n) : undefined
+              ),
+            });
+          }}
+          {...fieldError(errors, 'saturation')}
+        />
+        <TextField
+          sx={{ width: 240 }}
+          type="number"
+          label={t('Waiting requests per server')}
+          value={form.queueDepth || ''}
+          onChange={e => update({ queueDepth: Number(e.target.value) || 0 })}
+          {...fieldError(errors, 'queueDepth')}
+        />
+      </Box>
+      <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
+        {t(
+          'The running requests go into the extra vLLM arguments as --max-num-seqs, so changing them restarts the servers. Pick the highest number that still meets the response time you want: measure it on one replica with prompts and answers like your traffic. With 1 waiting request the queue of vLLM stays shortest; servers also count as full at 80% of their KV cache.'
+        )}
+      </Typography>
     </Box>
   );
 }

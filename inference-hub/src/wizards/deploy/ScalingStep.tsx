@@ -15,7 +15,7 @@ import { t } from '../../common/i18n';
 import { usePrometheus } from '../../hooks/usePrometheus';
 import { ScalingActuator } from '../../resources/kserveFeatures';
 import { decodeLoadQuery, inClusterPrometheus } from '../../utils/sweep';
-import { lowerKedaTarget, totalGpus, usesFlowControl } from './deployModel';
+import { lowerKedaTarget, serverLimit, totalGpus, usesFlowControl } from './deployModel';
 import { QuotaCheck } from './QuotaCheck';
 import { fieldError, StepProps } from './stepTypes';
 
@@ -183,7 +183,7 @@ function LlmAutoscaler({ form, update, errors, features, editing }: StepProps) {
                 >
                   {t(
                     'Flow control sends at most {{limit}} requests to a server, so the load per replica never gets far enough above this target to add a replica. Set it clearly below the limit.',
-                    { limit: form.maxConcurrency }
+                    { limit: serverLimit(form) }
                   )}
                 </Alert>
               </Grid>

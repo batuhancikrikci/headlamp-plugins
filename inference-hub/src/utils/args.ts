@@ -243,6 +243,31 @@ export function valueOf(entry: ArgEntry): string {
   return isFlag(first) && eq > 0 ? first.slice(eq + 1) : '';
 }
 
+/** A flag as vLLM reads it: underscores and dashes are the same. */
+const sameFlag = (entry: ArgEntry, flag: string) =>
+  flagOf(entry)?.replace(/_/g, '-') === flag.replace(/_/g, '-');
+
+/** The value of a flag in a command line (the last one counts), or undefined without it. */
+export function argValue(text: string, flag: string): string | undefined {
+  const entry = parseArgEntries(text)
+    .filter(e => sameFlag(e, flag))
+    .pop();
+  return entry && valueOf(entry);
+}
+
+/**
+ * The command line with a flag set to a value: it takes the place of the first entry of the flag,
+ * or comes last; other entries of the flag are dropped. Without a value the flag is removed.
+ */
+export function withArg(text: string, flag: string, value?: string): string {
+  const entries = parseArgEntries(text);
+  const at = entries.findIndex(e => sameFlag(e, flag));
+  const kept = entries.filter(e => !sameFlag(e, flag));
+  if (value === undefined) return serializeArgs(kept);
+  kept.splice(at < 0 ? kept.length : at, 0, { words: [flag, value] });
+  return serializeArgs(kept);
+}
+
 /**
  * Warnings per entry (same index), empty strings for none: not a flag, a flag given again (the
  * last one counts), and stored text the preset's shell reads differently than it looks.

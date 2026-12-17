@@ -26,7 +26,7 @@ import {
   priorityObjectives,
 } from '../../resources/priorityClasses';
 import { KubeJson } from '../../resources/types';
-import { shellWords } from '../../utils/args';
+import { argValue, shellWords } from '../../utils/args';
 import { uriScheme } from '../../utils/modelInfo';
 import { parseQuantity } from '../../utils/quantity';
 import { decodeLoadQuery } from '../../utils/sweep';
@@ -88,11 +88,14 @@ export interface DeployForm {
   teamFromClass: boolean;
   /**
    * When flow control starts to queue: by the queue and KV cache of vLLM (the default of the
-   * endpoint picker) or at a number of requests per server.
+   * endpoint picker), at a number of requests per server, or as soon as requests wait in vLLM,
+   * which runs a set number of them (--max-num-seqs in the extra arguments).
    */
-  saturation: 'utilization' | 'concurrency';
+  saturation: 'utilization' | 'concurrency' | 'queue';
   /** Requests one server handles at once (concurrency); 0 is not entered yet. */
   maxConcurrency: number;
+  /** Requests waiting in vLLM at which a server is full (queue); 0 is not entered yet. */
+  queueDepth: number;
   /** Create the Critical / Standard / Batch InferenceObjectives with the service (new only). */
   priorityClasses: boolean;
   /** Clients that get an InferenceObjective of their own with the service (new only). */
@@ -158,6 +161,7 @@ export function defaultForm(namespace: string): DeployForm {
     teamFromClass: false,
     saturation: 'utilization',
     maxConcurrency: 0,
+    queueDepth: 1,
     priorityClasses: false,
     clients: NO_CLIENTS,
     profiles: [],
@@ -201,6 +205,7 @@ export const SCHEDULER_KEYS = [
   'teamFromClass',
   'saturation',
   'maxConcurrency',
+  'queueDepth',
 ] as const;
 
 /** Form fields of the LLMInferenceService autoscaler (besides the replica range). */
@@ -394,6 +399,12 @@ function schedulerErrors(form: DeployForm): Errors {
     ) {
       e.maxConcurrency = 'Enter 1 or more requests per server.';
     }
+    if (form.saturation === 'queue') {
+      if (!(maxNumSeqs(form) >= 1)) e.saturation = 'Enter 1 or more running requests per server.';
+      if (!Number.isInteger(form.queueDepth) || form.queueDepth < 1) {
+        e.queueDepth = 'Enter 1 or more waiting requests.';
+      }
+    }
   }
   if (!Number.isInteger(form.schedulerReplicas) || form.schedulerReplicas < 0) {
     e.schedulerReplicas = 'Enter 1 or more, or leave it empty.';
@@ -458,8 +469,20 @@ export function flowControlOf(form: DeployForm): FlowControlSettings | undefined
         ...(form.saturation === 'concurrency' && form.maxConcurrency > 0
           ? { maxConcurrency: form.maxConcurrency }
           : {}),
+        ...(form.saturation === 'queue' && form.queueDepth > 0
+          ? { queueDepth: form.queueDepth }
+          : {}),
       }
     : undefined;
+}
+
+/** vLLM's flag for the requests it runs at once. */
+export const MAX_NUM_SEQS = '--max-num-seqs';
+
+/** The requests vLLM runs at once by the extra arguments; NaN without a whole number. */
+export function maxNumSeqs(form: DeployForm): number {
+  const value = argValue(form.extraArgs, MAX_NUM_SEQS);
+  return value && /^\d+$/.test(value) ? Number(value) : NaN;
 }
 
 /** spec.router.scheduler.config for the strategy; undefined for KServe's default. */
@@ -603,15 +626,23 @@ export function withFlowLimit(form: DeployForm, limit: number): Partial<DeployFo
  * to 10% above its target.
  */
 export function lowerKedaTarget(form: DeployForm): number | undefined {
-  if (
-    !usesFlowControl(form) ||
-    form.saturation !== 'concurrency' ||
-    form.maxConcurrency < 1 ||
-    form.kedaTarget * 1.1 < form.maxConcurrency
-  ) {
-    return undefined;
+  const limit = serverLimit(form);
+  if (!limit || form.kedaTarget * 1.1 < limit) return undefined;
+  return Math.max(1, Math.floor(limit * 0.8));
+}
+
+/**
+ * The requests a server holds at most (running and waiting in vLLM) when flow control keeps the
+ * rest in the scheduler; undefined when no number limits them.
+ */
+export function serverLimit(form: DeployForm): number | undefined {
+  if (!usesFlowControl(form)) return undefined;
+  if (form.saturation === 'concurrency' && form.maxConcurrency >= 1) return form.maxConcurrency;
+  const running = maxNumSeqs(form);
+  if (form.saturation === 'queue' && running >= 1 && form.queueDepth >= 1) {
+    return running + form.queueDepth;
   }
-  return Math.max(1, Math.floor(form.maxConcurrency * 0.8));
+  return undefined;
 }
 
 /** The scheduler settings in words, for summaries. */
@@ -624,7 +655,11 @@ export function describeScheduler(form: DeployForm): string {
   ];
   if (usesFlowControl(form)) {
     const limit =
-      form.saturation === 'concurrency' ? `, ${form.maxConcurrency} requests per server` : '';
+      form.saturation === 'concurrency'
+        ? `, ${form.maxConcurrency} requests per server`
+        : form.saturation === 'queue'
+        ? `, ${maxNumSeqs(form) || '?'} running and ${form.queueDepth} waiting per server`
+        : '';
     const teams = form.teamFromClass ? ', every API key a team' : '';
     parts.push(`flow control (${form.queueTtl} s at most${limit}${teams})`);
   }

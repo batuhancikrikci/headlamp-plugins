@@ -420,6 +420,34 @@ describe('applyFormToEndpoint', () => {
     expect(inline(usual).flowControl).not.toHaveProperty('saturationDetector');
   });
 
+  it('reads the waiting requests back with the running ones in the vLLM arguments', () => {
+    const live = liveLlm();
+    (live.spec as Record<string, any>).router.scheduler = {};
+    const on = { schedulerStrategy: 'load', flowControl: true, eppVersion: '0.9.0' } as const;
+    const queued = edited(live, {
+      ...on,
+      saturation: 'queue',
+      queueDepth: 2,
+      extraArgs: '--max-num-seqs 16',
+    });
+    const spec = queued.spec as Record<string, any>;
+    expect(spec.router.scheduler.config.inline.flowControl.saturationDetector.pluginRef).toBe(
+      'utilization-detector'
+    );
+    expect(spec.template.containers[0].env).toContainEqual({
+      name: 'VLLM_ADDITIONAL_ARGS',
+      value: '--max-num-seqs 16',
+    });
+    const { form } = formFromEndpoint(queued, 'LLMInferenceService');
+    expect(form).toMatchObject({
+      saturation: 'queue',
+      queueDepth: 2,
+      extraArgs: '--max-num-seqs 16',
+    });
+    expect(restartsPods(form, { ...form, queueDepth: 1 })).toBe(false);
+    expect(restartsPods(form, { ...form, extraArgs: '--max-num-seqs 8' })).toBe(true);
+  });
+
   it('adds the precise routing environment once', () => {
     const live = liveLlm();
     (live.spec as Record<string, any>).router.scheduler = {};

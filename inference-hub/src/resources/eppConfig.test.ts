@@ -144,6 +144,19 @@ describe('flow control', () => {
       strategy: 'precise',
       flow: { maxConcurrency: 24 },
     });
+    for (const version of ['0.9.0', '1.1.0']) {
+      const queued = strategyConfig('load', version, { ...DEFAULT_FLOW_CONTROL, queueDepth: 1 });
+      expect(queued!.flowControl.saturationDetector).toEqual({ pluginRef: 'utilization-detector' });
+      expect(queued!.plugins).toContainEqual({
+        type: 'utilization-detector',
+        parameters: { queueDepthThreshold: 1 },
+      });
+      expect(lintEppConfig(JSON.stringify(queued), version).errors).toEqual([]);
+      expect(recognizeStrategy({ inline: queued })).toMatchObject({
+        strategy: 'load',
+        flow: { queueDepth: 1 },
+      });
+    }
     // Only the feature gate, or limits the form cannot show: kept as a custom config.
     const gateOnly = { ...strategyConfig('load', '0.9.0')!, featureGates: ['flowControl'] };
     expect(recognizeStrategy({ inline: gateOnly })).toMatchObject({

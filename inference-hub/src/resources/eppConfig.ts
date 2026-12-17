@@ -198,6 +198,12 @@ export interface FlowControlSettings {
    * wait in the scheduler. Unset: the endpoint picker judges by the queue and KV cache of vLLM.
    */
   maxConcurrency?: number;
+  /**
+   * Requests waiting in vLLM at which a server counts as saturated (utilization-detector). With a
+   * low value and --max-num-seqs on vLLM the queue stays in the scheduler without the request
+   * count of the scheduler. Unset: the detector's default of 5.
+   */
+  queueDepth?: number;
 }
 
 /** Requests that may wait per priority: the default of llm-d router 0.10 and later. */
@@ -223,6 +229,9 @@ const FAIRNESS_POLICY = 'round-robin-fairness-policy';
  * endpoint picker adds utilization-detector, which reads the metrics of vLLM.
  */
 const CONCURRENCY_DETECTOR = 'concurrency-detector';
+
+/** Judges saturation by the queue and KV cache vLLM reports; the endpoint picker's default. */
+const UTILIZATION_DETECTOR = 'utilization-detector';
 
 /** Reads the team of a request from other headers when it carries no fairness ID. */
 const AGENT_IDENTITY = 'agent-identity';
@@ -269,7 +278,11 @@ function flowControlSection(flow: FlowControlSettings): Json {
       maxRequests: String(flow.queueLimits[c.suffix] ?? DEFAULT_QUEUE_LIMIT),
       fairnessPolicyRef: FAIRNESS_POLICY,
     })),
-    ...(flow.maxConcurrency ? { saturationDetector: { pluginRef: CONCURRENCY_DETECTOR } } : {}),
+    ...(flow.maxConcurrency
+      ? { saturationDetector: { pluginRef: CONCURRENCY_DETECTOR } }
+      : flow.queueDepth
+      ? { saturationDetector: { pluginRef: UTILIZATION_DETECTOR } }
+      : {}),
   };
 }
 
@@ -289,11 +302,15 @@ function readFlowControl(config: Json): FlowControlSettings | undefined {
   const teamFromClass = plugins.some(p => p?.type === AGENT_IDENTITY);
   const maxConcurrency = plugins.find(p => p?.type === CONCURRENCY_DETECTOR)?.parameters
     ?.maxConcurrency;
+  const queueDepth = plugins.find(p => p?.type === UTILIZATION_DETECTOR)?.parameters
+    ?.queueDepthThreshold;
+  const positive = (n: unknown): n is number => Number.isInteger(n) && (n as number) > 0;
   return {
     ttl: Number(ttl[1]),
     queueLimits,
     ...(teamFromClass ? { teamFromClass } : {}),
-    ...(Number.isInteger(maxConcurrency) && maxConcurrency > 0 ? { maxConcurrency } : {}),
+    ...(positive(maxConcurrency) ? { maxConcurrency } : {}),
+    ...(positive(queueDepth) ? { queueDepth } : {}),
   };
 }
 
@@ -338,6 +355,8 @@ export function strategyConfig(
               parameters: { maxConcurrency: flow.maxConcurrency, concurrencyMode: 'requests' },
             },
           ]
+        : flow.queueDepth
+        ? [{ type: UTILIZATION_DETECTOR, parameters: { queueDepthThreshold: flow.queueDepth } }]
         : []),
     ],
     ...rest,

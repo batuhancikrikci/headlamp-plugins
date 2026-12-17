@@ -1,6 +1,7 @@
 import { execFileSync } from 'child_process';
 import {
   ArgEntry,
+  argValue,
   argWarnings,
   editTextOf,
   entriesFromInput,
@@ -11,6 +12,7 @@ import {
   shellQuote,
   shellWords,
   valueOf,
+  withArg,
 } from './args';
 
 /** The words vLLM gets from VLLM_ADDITIONAL_ARGS, read the way the KServe presets read it:
@@ -198,5 +200,21 @@ describe('argWarnings', () => {
     expect(env[4]).toMatch(/braces are not quoted/);
     expect(env[5]).toMatch(/quote is not closed/);
     expect(argWarnings(entries, 'args').slice(3)).toEqual(['', '', '']);
+  });
+});
+
+describe('argValue and withArg', () => {
+  it('read and set one flag, keeping the other arguments as they were', () => {
+    const text = `--max_num_seqs=8 --kv-events-config '{"a":1}' --max-num-seqs 12`;
+    expect(argValue(text, '--max-num-seqs')).toBe('12');
+    expect(argValue('--enforce-eager', '--max-num-seqs')).toBeUndefined();
+    expect(withArg(text, '--max-num-seqs', '16')).toBe(
+      `--max-num-seqs 16 --kv-events-config '{"a":1}'`
+    );
+    expect(withArg('--enforce-eager', '--max-num-seqs', '4')).toBe(
+      '--enforce-eager --max-num-seqs 4'
+    );
+    expect(withArg(text, '--max-num-seqs')).toBe(`--kv-events-config '{"a":1}'`);
+    expect(withArg('', '--max-num-seqs', '4')).toBe('--max-num-seqs 4');
   });
 });

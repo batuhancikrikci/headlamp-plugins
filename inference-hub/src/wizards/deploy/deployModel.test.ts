@@ -6,6 +6,7 @@ import {
   endpointOf,
   lowerKedaTarget,
   schedulerConfigFor,
+  serverLimit,
   suggestName,
   suggestServedName,
   totalGpus,
@@ -270,6 +271,35 @@ describe('LLMInferenceService generation', () => {
     // The default detector is not written.
     const usual = schedulerConfigFor(form({ ...on, saturation: 'utilization' })) as any;
     expect(usual.inline.flowControl).not.toHaveProperty('saturationDetector');
+  });
+
+  it('queues as soon as requests wait in vLLM, which runs a set number', () => {
+    const on = {
+      schedulerStrategy: 'load',
+      flowControl: true,
+      eppVersion: '0.9.0',
+      saturation: 'queue',
+    } as const;
+    expect(validateStep('serving', form(on))).toHaveProperty('saturation');
+    expect(validateStep('serving', form({ ...on, extraArgs: '--max-num-seqs=0' }))).toHaveProperty(
+      'saturation'
+    );
+    const ready = form({ ...on, extraArgs: '--enforce-eager --max-num-seqs 16' });
+    expect(validateStep('serving', ready)).toEqual({});
+    expect(validateStep('serving', { ...ready, queueDepth: 0 })).toHaveProperty('queueDepth');
+    const config = schedulerConfigFor(ready) as any;
+    expect(config.inline.flowControl.saturationDetector.pluginRef).toBe('utilization-detector');
+    expect(config.inline.plugins).toContainEqual({
+      type: 'utilization-detector',
+      parameters: { queueDepthThreshold: 1 },
+    });
+    expect(describeScheduler(ready)).toContain('16 running and 1 waiting per server');
+    expect(serverLimit(ready)).toBe(17);
+    // A KEDA target at the running and waiting requests of a server never adds a replica.
+    expect(lowerKedaTarget({ ...ready, kedaTarget: 16 })).toBe(13);
+    expect(lowerKedaTarget({ ...ready, kedaTarget: 12 })).toBeUndefined();
+    // The flag alone does not limit anything when another detector decides.
+    expect(serverLimit({ ...ready, saturation: 'utilization' })).toBeUndefined();
   });
 
   it('finds KEDA targets that a limit per server keeps from scaling', () => {

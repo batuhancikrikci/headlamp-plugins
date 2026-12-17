@@ -27,6 +27,10 @@ All notable changes to the Inference Hub plugin are documented here. The format 
   instead of the metrics of vLLM. A Benchmark concurrency sweep measures the number and its results
   link to the edit form with it. The scaling step warns when the KEDA target is too close to it, as
   no replica would ever be added.
+- Flow control can also judge the load by requests waiting in vLLM while vLLM runs a set number of
+  requests: the form writes the number into the vLLM arguments as `--max-num-seqs` and configures
+  `utilization-detector` with a waiting-request threshold (1 by default). The queue stays in the
+  scheduler, where priorities apply, without relying on the request count of the scheduler.
 - The check of a typed `EndpointPickerConfig` finds flow control policies and saturation detectors
   that are missing from `plugins`, which stops the endpoint picker.
 - Priority classes: a new service can get Critical (100), Standard (0) and Batch (-10)

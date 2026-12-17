@@ -156,6 +156,37 @@ describe('SchedulerPanel', () => {
     expect(screen.getByText(/needs --allow-experimental-plugins to start/)).toBeTruthy();
   });
 
+  it('writes the running requests into the vLLM arguments', () => {
+    const onForm = vi.fn();
+    render(
+      <Harness
+        eppVersion="0.9.0"
+        onForm={onForm}
+        patch={{ schedulerStrategy: 'load', flowControl: true, extraArgs: '--enforce-eager' }}
+      />
+    );
+    fireEvent.click(screen.getByLabelText(/Requests waiting in vLLM/));
+    fireEvent.change(screen.getByLabelText('Running requests per server'), {
+      target: { value: '16' },
+    });
+    expect(onForm).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        saturation: 'queue',
+        queueDepth: 1,
+        extraArgs: '--enforce-eager --max-num-seqs 16',
+      })
+    );
+    expect((screen.getByLabelText('Running requests per server') as HTMLInputElement).value).toBe(
+      '16'
+    );
+    fireEvent.change(screen.getByLabelText('Running requests per server'), {
+      target: { value: '' },
+    });
+    expect(onForm).toHaveBeenLastCalledWith(
+      expect.objectContaining({ extraArgs: '--enforce-eager' })
+    );
+  });
+
   it('creates priority classes with a new service and warns without flow control', () => {
     const onForm = vi.fn();
     render(<Harness eppVersion="0.10.0" onForm={onForm} objectives />);
