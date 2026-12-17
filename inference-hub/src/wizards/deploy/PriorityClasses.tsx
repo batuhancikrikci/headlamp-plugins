@@ -15,11 +15,16 @@ import { isServed, locationsOf } from '../../api/discovery';
 import { t } from '../../common/i18n';
 import { GuardedButton } from '../../components/common/GuardedButton';
 import { MultiYamlEditor } from '../../components/common/MultiYamlEditor';
+import { ObjectiveGroups } from '../../components/common/ObjectiveGroups';
 import { useResourceList } from '../../hooks/useLive';
 import { configFlowControl, lintEppConfig } from '../../resources/eppConfig';
 import { ObjectiveJson, objectiveTargetsPool } from '../../resources/inference';
 import {
+  clientObjectives,
+  clientsError,
+  hasClients,
   kservePoolName,
+  NO_CLIENTS,
   objectiveHeader,
   POOL_GROUP,
   PRIORITY_CLASSES,
@@ -27,7 +32,8 @@ import {
   priorityObjectives,
 } from '../../resources/priorityClasses';
 import { KubeJson } from '../../resources/types';
-import { DeployForm, usesFlowControl } from './deployModel';
+import { ClientFields, takenClients } from './ClientFields';
+import { createsObjectives, DeployForm, usesFlowControl } from './deployModel';
 import { StepProps } from './stepTypes';
 
 /** Whether the scheduler config of the form turns flow control on, as far as it can be read. */
@@ -83,7 +89,8 @@ function ExistingClasses({
   objectiveGroup: string;
   poolName: string;
 }) {
-  const [creating, setCreating] = React.useState(false);
+  const [creating, setCreating] = React.useState<'classes' | 'clients' | null>(null);
+  const [clients, setClients] = React.useState(NO_CLIENTS);
   const objectives = useResourceList<ObjectiveJson>(
     'inferenceobjectives',
     { namespace: form.namespace },
@@ -102,24 +109,46 @@ function ExistingClasses({
   const missing = PRIORITY_CLASSES.filter(
     c => !objectives.items.some(o => o.metadata.name === priorityObjectiveName(form.name, c.suffix))
   ).map(c => c.suffix);
-  const toCreate = React.useMemo(
-    () =>
-      priorityObjectives({
-        name: form.name,
-        namespace: form.namespace,
-        objectiveApiVersion,
-        poolName,
-        owner: {
-          apiVersion: live.apiVersion || '',
-          kind: live.kind || 'LLMInferenceService',
-          name: live.metadata.name,
-          uid: live.metadata.uid,
-        },
-        only: missing,
-      }),
+  const poolRef = { name: poolName, namespace: form.namespace, labels: pool?.metadata.labels };
+  const taken = takenClients(clients, objectives.items, poolRef);
+  const clientError = clientsError(clients, form.name);
+  const toCreate = React.useMemo(() => {
+    const target = {
+      name: form.name,
+      namespace: form.namespace,
+      objectiveApiVersion,
+      poolName,
+      owner: {
+        apiVersion: live.apiVersion || '',
+        kind: live.kind || 'LLMInferenceService',
+        name: live.metadata.name,
+        uid: live.metadata.uid,
+      },
+    };
+    return creating === 'clients'
+      ? clientObjectives(target, clients)
+      : priorityObjectives({ ...target, only: missing });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [form.name, form.namespace, objectiveApiVersion, poolName, live, missing.join(',')]
-  );
+  }, [
+    form.name,
+    form.namespace,
+    objectiveApiVersion,
+    poolName,
+    live,
+    missing.join(','),
+    creating,
+    clients,
+  ]);
+  const check = {
+    verb: 'create' as const,
+    group: objectiveGroup,
+    resource: 'inferenceobjectives',
+    namespace: form.namespace,
+  };
+  const close = () => {
+    setCreating(null);
+    setClients(NO_CLIENTS);
+  };
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
@@ -128,38 +157,44 @@ function ExistingClasses({
           {t('Reading the InferenceObjectives…')}
         </Typography>
       ) : ofPool.length ? (
-        <ClassRows
-          rows={ofPool.map(o => ({ name: o.metadata.name, priority: o.spec?.priority }))}
-        />
+        <ObjectiveGroups objectives={ofPool} />
       ) : (
         <Typography variant="body2" color="text.secondary">
           {t('No InferenceObjective applies to the pool {{pool}} yet.', { pool: poolName })}
         </Typography>
       )}
-      {missing.length > 0 && !objectives.loading && (
-        <Box>
+      {!objectives.loading && (
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+          {missing.length > 0 && (
+            <GuardedButton
+              size="small"
+              check={check}
+              label={
+                missing.length === PRIORITY_CLASSES.length
+                  ? t('Create the priority classes')
+                  : t('Create the missing priority classes')
+              }
+              icon="mdi:flag-plus-outline"
+              onClick={() => setCreating('classes')}
+            />
+          )}
           <GuardedButton
             size="small"
-            check={{
-              verb: 'create',
-              group: objectiveGroup,
-              resource: 'inferenceobjectives',
-              namespace: form.namespace,
-            }}
-            label={
-              missing.length === PRIORITY_CLASSES.length
-                ? t('Create the priority classes')
-                : t('Create the missing priority classes')
-            }
-            icon="mdi:flag-plus-outline"
-            onClick={() => setCreating(true)}
+            check={check}
+            label={t('Give clients a class')}
+            icon="mdi:account-key-outline"
+            onClick={() => setCreating('clients')}
           />
         </Box>
       )}
-      <Dialog open={creating} onClose={() => setCreating(false)} maxWidth="md" fullWidth>
+      <Dialog open={!!creating} onClose={close} maxWidth="md" fullWidth>
         <DialogTitle sx={{ display: 'flex', alignItems: 'center' }}>
-          <Box sx={{ flexGrow: 1 }}>{t('Priority classes of {{name}}', { name: form.name })}</Box>
-          <IconButton aria-label={t('Close')} onClick={() => setCreating(false)}>
+          <Box sx={{ flexGrow: 1 }}>
+            {creating === 'clients'
+              ? t('Clients of {{name}}', { name: form.name })
+              : t('Priority classes of {{name}}', { name: form.name })}
+          </Box>
+          <IconButton aria-label={t('Close')} onClick={close}>
             <Icon icon="mdi:close" />
           </IconButton>
         </DialogTitle>
@@ -169,26 +204,72 @@ function ExistingClasses({
               'The InferenceObjectives are created now, separately from the other changes, and are owned by the service: Kubernetes deletes them with it.'
             )}
           </Typography>
-          <MultiYamlEditor
-            objects={toCreate}
-            submitLabel={t('Create')}
-            onCreated={() => {
-              setCreating(false);
-              objectives.refetch();
-            }}
-          />
+          {creating === 'clients' && (
+            <Box sx={{ my: 2 }}>
+              <ClientFields
+                clients={clients}
+                onChange={setClients}
+                error={clientError}
+                taken={taken}
+              />
+            </Box>
+          )}
+          {toCreate.length > 0 && (
+            <MultiYamlEditor
+              objects={toCreate}
+              submitLabel={t('Create')}
+              disabledReason={
+                creating === 'clients'
+                  ? clientError ||
+                    (taken.here.length || taken.elsewhere.length
+                      ? t('Remove the clients that already have an objective.')
+                      : undefined)
+                  : undefined
+              }
+              onCreated={() => {
+                close();
+                objectives.refetch();
+              }}
+            />
+          )}
         </DialogContent>
       </Dialog>
     </Box>
   );
 }
 
+/** The clients of a new service, checked against the objectives of its namespace. */
+function NewClients({
+  form,
+  update,
+  errors,
+  poolName,
+}: Pick<StepProps, 'form' | 'update' | 'errors'> & { poolName: string }) {
+  const objectives = useResourceList<ObjectiveJson>(
+    'inferenceobjectives',
+    form.namespace ? { namespace: form.namespace } : null,
+    60000
+  );
+  return (
+    <ClientFields
+      clients={form.clients}
+      onChange={clients => update({ clients })}
+      error={errors.clients}
+      taken={takenClients(form.clients, objectives.items, {
+        name: poolName,
+        namespace: form.namespace,
+      })}
+    />
+  );
+}
+
 /**
  * Priority classes of the service: InferenceObjectives of its pool that requests pick with a
- * header. A new service can get Critical / Standard / Batch with it; an existing one lists the
- * objectives of its pool and can create the missing classes.
+ * header. A new service can get Critical / Standard / Batch and the objectives of its clients with
+ * it; an existing one lists the objectives of its pool and can create the missing ones.
  */
-export function PriorityClasses({ form, update, discovery, live, editing }: StepProps) {
+export function PriorityClasses({ form, update, errors, discovery, live, editing }: StepProps) {
+  const [withClients, setWithClients] = React.useState(hasClients(form.clients));
   const loc = locationsOf(discovery, 'inferenceobjectives')[0];
   // KServe reports the pool it created; the name is worked out the same way otherwise.
   const reportedPool = (live?.status as any)?.router?.scheduler?.inferencePool?.name as
@@ -222,10 +303,20 @@ export function PriorityClasses({ form, update, discovery, live, editing }: Step
   }
 
   const flowWarning =
-    flow === 'off' && (editing || form.priorityClasses) ? (
+    flow === 'off' && (editing || createsObjectives(form)) ? (
       <Alert severity="warning">
         {t(
           'Flow control is off: requests of priority 0 and above are treated alike, so only the negative priority of Batch has an effect.'
+        )}
+      </Alert>
+    ) : null;
+
+  // Anyone can send the header, so on its own it is a request and not a permission.
+  const identityNote =
+    editing || createsObjectives(form) ? (
+      <Alert severity="info">
+        {t(
+          'A client can send this header itself. Where the class follows a contract, let the gateway remove the header from requests and write it from the identity of the client. The README of the plugin has Envoy Gateway examples for API keys and JWTs.'
         )}
       </Alert>
     ) : null;
@@ -242,6 +333,7 @@ export function PriorityClasses({ form, update, discovery, live, editing }: Step
           poolName={poolName}
         />
         {flowWarning}
+        {identityNote}
       </Box>
     );
   }
@@ -260,22 +352,37 @@ export function PriorityClasses({ form, update, discovery, live, editing }: Step
         label={t('Create priority classes with the service')}
       />
       {form.priorityClasses && (
-        <>
-          <ClassRows
-            rows={PRIORITY_CLASSES.map(c => ({
-              name: priorityObjectiveName(form.name || 'name', c.suffix),
-              priority: c.priority,
-              text: CLASS_TEXT[c.suffix],
-            }))}
-          />
-          <Typography variant="caption" color="text.secondary">
-            {t(
-              'Created after the service and owned by it, so they are deleted with it. Change or add objectives later on the Inference Gateway page.'
-            )}
-          </Typography>
-          {flowWarning}
-        </>
+        <ClassRows
+          rows={PRIORITY_CLASSES.map(c => ({
+            name: priorityObjectiveName(form.name || 'name', c.suffix),
+            priority: c.priority,
+            text: CLASS_TEXT[c.suffix],
+          }))}
+        />
       )}
+      <FormControlLabel
+        control={
+          <Switch
+            size="small"
+            checked={withClients}
+            onChange={e => {
+              setWithClients(e.target.checked);
+              if (!e.target.checked) update({ clients: NO_CLIENTS });
+            }}
+          />
+        }
+        label={t('Give clients a class')}
+      />
+      {withClients && <NewClients {...{ form, update, errors, poolName }} />}
+      {createsObjectives(form) && (
+        <Typography variant="caption" color="text.secondary">
+          {t(
+            'Created after the service and owned by it, so they are deleted with it. Change or add objectives later on the Inference Gateway page.'
+          )}
+        </Typography>
+      )}
+      {flowWarning}
+      {identityNote}
     </Box>
   );
 }

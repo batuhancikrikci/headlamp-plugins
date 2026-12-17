@@ -4,6 +4,8 @@
  */
 import {
   DEFAULT_FLOW_CONTROL,
+  EXPERIMENTAL_FLAG,
+  experimentalPlugins,
   FlowControlSettings,
   lintEppConfig,
   PRECISE_ENV,
@@ -13,7 +15,12 @@ import {
 } from '../../resources/eppConfig';
 import { ScalingActuator } from '../../resources/kserveFeatures';
 import {
+  ClientClasses,
+  clientObjectives,
+  clientsError,
+  hasClients,
   kservePoolName,
+  NO_CLIENTS,
   PRIORITY_CLASSES,
   priorityObjectives,
 } from '../../resources/priorityClasses';
@@ -76,8 +83,12 @@ export interface DeployForm {
   queueTtl: number;
   /** Requests that may wait per priority class, by the suffix of the class. */
   queueLimits: Record<string, number>;
+  /** Take the team from the class header, which an API key policy fills with the client ID. */
+  teamFromClass: boolean;
   /** Create the Critical / Standard / Batch InferenceObjectives with the service (new only). */
   priorityClasses: boolean;
+  /** Clients that get an InferenceObjective of their own with the service (new only). */
+  clients: ClientClasses;
   profiles: string[];
   prefillDecode: boolean;
   prefillReplicas: number;
@@ -136,7 +147,9 @@ export function defaultForm(namespace: string): DeployForm {
     flowControl: false,
     queueTtl: DEFAULT_FLOW_CONTROL.ttl,
     queueLimits: { ...DEFAULT_FLOW_CONTROL.queueLimits },
+    teamFromClass: false,
     priorityClasses: false,
+    clients: NO_CLIENTS,
     profiles: [],
     prefillDecode: false,
     prefillReplicas: 1,
@@ -175,6 +188,7 @@ export const SCHEDULER_KEYS = [
   'flowControl',
   'queueTtl',
   'queueLimits',
+  'teamFromClass',
 ] as const;
 
 /** Form fields of the LLMInferenceService autoscaler (besides the replica range). */
@@ -324,6 +338,8 @@ export function validateStep(step: StepId, form: DeployForm, original?: DeployFo
 /** Errors of the llm-d scheduler settings. */
 function schedulerErrors(form: DeployForm): Errors {
   const e: Errors = {};
+  const clients = clientsError(form.clients, form.name);
+  if (clients) e.clients = clients;
   if (form.schedulerPool) {
     if (!DNS_LABEL.test(form.schedulerPool.replace(/\./g, '-'))) {
       e.schedulerPool = 'Invalid InferencePool name.';
@@ -416,7 +432,13 @@ export function llmContainer(form: DeployForm) {
 
 /** The flow control settings of the form; undefined when it is off. */
 export function flowControlOf(form: DeployForm): FlowControlSettings | undefined {
-  return usesFlowControl(form) ? { ttl: form.queueTtl, queueLimits: form.queueLimits } : undefined;
+  return usesFlowControl(form)
+    ? {
+        ttl: form.queueTtl,
+        queueLimits: form.queueLimits,
+        ...(form.teamFromClass ? { teamFromClass: true } : {}),
+      }
+    : undefined;
 }
 
 /** spec.router.scheduler.config for the strategy; undefined for KServe's default. */
@@ -458,10 +480,22 @@ export function schedulerSpec(form: DeployForm): Record<string, unknown> {
   if (form.schedulerPool) return { pool: { ref: { name: form.schedulerPool } } };
   const config = schedulerConfigFor(form);
   const res = schedulerResources(form);
+  // KServe keeps the arguments of its preset in command, so args here only add to them.
+  const args = experimentalPlugins(config?.inline, form.eppVersion).length
+    ? [EXPERIMENTAL_FLAG]
+    : undefined;
   return {
     ...(config ? { config } : {}),
     ...(form.schedulerReplicas > 0 ? { replicas: form.schedulerReplicas } : {}),
-    ...(res ? { template: { containers: [{ name: 'main', resources: res }] } } : {}),
+    ...(res || args
+      ? {
+          template: {
+            containers: [
+              { name: 'main', ...(args ? { args } : {}), ...(res ? { resources: res } : {}) },
+            ],
+          },
+        }
+      : {}),
   };
 }
 
@@ -537,7 +571,10 @@ export function describeScheduler(form: DeployForm): string {
       ? `${STRATEGY_LABELS.configMap} (${form.schedulerConfigMap}/${form.schedulerConfigKey})`
       : STRATEGY_LABELS[form.schedulerStrategy],
   ];
-  if (usesFlowControl(form)) parts.push(`flow control (${form.queueTtl} s at most)`);
+  if (usesFlowControl(form)) {
+    const teams = form.teamFromClass ? ', every API key a team' : '';
+    parts.push(`flow control (${form.queueTtl} s at most${teams})`);
+  }
   if (form.schedulerReplicas > 0) parts.push(`${form.schedulerReplicas} replica(s)`);
   if (form.schedulerCpu || form.schedulerMemory) {
     parts.push([form.schedulerCpu, form.schedulerMemory].filter(Boolean).join(' / '));
@@ -652,27 +689,32 @@ export function endpointOf(objects: KubeJson[]): KubeJson | undefined {
   return objects.find(o => o.kind === 'LLMInferenceService' || o.kind === 'InferenceService');
 }
 
+/** The wizard creates InferenceObjectives with the service. */
+export function createsObjectives(form: DeployForm): boolean {
+  return (
+    form.mode === 'llm' &&
+    form.routing === 'scheduler' &&
+    (form.priorityClasses || hasClients(form.clients))
+  );
+}
+
 /**
- * The priority class InferenceObjectives of a new service, after it so they can be owned by it
+ * The priority class and client InferenceObjectives of a new service, after it so they can be owned by it
  * (the editor fills in the owner's uid once the service exists).
  */
 export function buildPriorityObjectives(form: DeployForm, versions: ApiVersions): KubeJson[] {
-  if (
-    form.mode !== 'llm' ||
-    form.routing !== 'scheduler' ||
-    !form.priorityClasses ||
-    !versions.llm ||
-    !versions.objective
-  ) {
-    return [];
-  }
-  return priorityObjectives({
+  if (!createsObjectives(form) || !versions.llm || !versions.objective) return [];
+  const target = {
     name: form.name,
     namespace: form.namespace,
     objectiveApiVersion: versions.objective,
     poolName: form.schedulerPool || kservePoolName(form.name),
     owner: { apiVersion: versions.llm, kind: 'LLMInferenceService', name: form.name },
-  });
+  };
+  return [
+    ...(form.priorityClasses ? priorityObjectives(target) : []),
+    ...clientObjectives(target, form.clients),
+  ];
 }
 
 /** Total GPUs of one deployment: decode/primary replicas plus prefill replicas. */

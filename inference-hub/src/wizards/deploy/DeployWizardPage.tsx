@@ -18,11 +18,12 @@ import { useLivePath, useResourceList } from '../../hooks/useLive';
 import { useSchedulerEnv } from '../../hooks/useSchedulerEnv';
 import { RESOURCES } from '../../resources/definitions';
 import { EndpointSlug } from '../../resources/endpoint';
-import { PRIORITY_CLASSES } from '../../resources/priorityClasses';
+import { hasClients, PRIORITY_CLASSES } from '../../resources/priorityClasses';
 import { KubeJson } from '../../resources/types';
 import { endpointUrl } from '../../routes';
 import {
   buildObjects,
+  createsObjectives,
   defaultForm,
   DeployForm,
   describeAutoscaler,
@@ -114,6 +115,13 @@ function Summary({ form }: { form: DeployForm }) {
           hide: form.mode !== 'llm' || form.routing !== 'scheduler' || !form.priorityClasses,
         },
         {
+          name: t('Clients'),
+          value: PRIORITY_CLASSES.filter(c => form.clients[c.suffix]?.length)
+            .map(c => `${t(c.title)}: ${form.clients[c.suffix].join(', ')}`)
+            .join('; '),
+          hide: form.mode !== 'llm' || form.routing !== 'scheduler' || !hasClients(form.clients),
+        },
+        {
           name: t('Serving profiles'),
           value: form.profiles.join(', '),
           hide: !form.profiles.length,
@@ -174,7 +182,7 @@ function useBlockedReason(
   );
   const objectiveLoc = locationsOf(discovery, 'inferenceobjectives')[0];
   const canCreateObjectives = useCan(
-    !editing && form.priorityClasses && objectiveLoc && form.namespace
+    !editing && createsObjectives(form) && objectiveLoc && form.namespace
       ? {
           verb: 'create',
           group: objectiveLoc.group,
@@ -187,7 +195,7 @@ function useBlockedReason(
     ? canCreate.reason
     : form.source === 'custom' && form.addToCatalog && canCreateCache.allowed === false
     ? canCreateCache.reason
-    : form.priorityClasses && canCreateObjectives.allowed === false
+    : createsObjectives(form) && canCreateObjectives.allowed === false
     ? canCreateObjectives.reason
     : undefined;
 }

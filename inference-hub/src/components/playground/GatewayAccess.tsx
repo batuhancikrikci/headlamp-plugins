@@ -72,7 +72,7 @@ function PriorityClassPicker({
       <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 0.5 }}>
         {t('Priority class of the requests (header {{header}}):', { header })}
       </Typography>
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, maxHeight: 160, overflowY: 'auto' }}>
         {ofPool.map(o => (
           <Chip
             key={o.metadata.name}
@@ -85,6 +85,13 @@ function PriorityClassPicker({
           />
         ))}
       </Box>
+      {current && (
+        <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
+          {t(
+            'A gateway that writes the class from the identity of the client replaces the one picked here.'
+          )}
+        </Typography>
+      )}
     </Box>
   );
 }

@@ -1,13 +1,14 @@
 import { NameValueTable, SectionBox } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
-import { Box, Typography } from '@mui/material';
+import { Alert, Box, Typography } from '@mui/material';
 import React from 'react';
 import { getCachedDiscovery } from '../../api/discovery';
 import { t } from '../../common/i18n';
+import { ObjectiveGroups } from '../../components/common/ObjectiveGroups';
 import { useCurrentCluster } from '../../hooks/useCluster';
 import { useResourceList } from '../../hooks/useLive';
 import { useSchedulerEnv } from '../../hooks/useSchedulerEnv';
 import { LLMInferenceServiceJson } from '../../resources/endpoint';
-import { schedulerOverview, STRATEGY_LABELS } from '../../resources/eppConfig';
+import { EXPERIMENTAL_FLAG, schedulerOverview, STRATEGY_LABELS } from '../../resources/eppConfig';
 import { ObjectiveJson, objectiveTargetsPool } from '../../resources/inference';
 import { kservePoolName, objectiveHeader } from '../../resources/priorityClasses';
 
@@ -27,16 +28,28 @@ export function SchedulerSection({ llm }: { llm: LLMInferenceServiceJson }) {
     60000
   );
   if (!spec) return null;
-  const overview = schedulerOverview(spec, status);
+  const overview = schedulerOverview(spec, status, env.eppVersion);
   const poolName =
     status?.inferencePool?.name || overview.poolRef || kservePoolName(llm.metadata.name);
-  const ofPool = objectives.items
-    .filter(o => objectiveTargetsPool(o, { name: poolName, namespace }))
-    .sort((a, b) => (b.spec?.priority ?? 0) - (a.spec?.priority ?? 0));
+  const ofPool = objectives.items.filter(o =>
+    objectiveTargetsPool(o, { name: poolName, namespace })
+  );
   const ready = llm.status?.workloads?.scheduler?.readyReplicas;
 
   return (
     <SectionBox title={t('llm-d scheduler')}>
+      {overview.blockedPlugins.length > 0 && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {t(
+            'The scheduler config uses plugins that are experimental in llm-d router {{v}} ({{plugins}}), and the service does not set {{flag}}: the scheduler does not start without it. Open Edit and save to add it.',
+            {
+              v: env.eppVersion,
+              plugins: overview.blockedPlugins.join(', '),
+              flag: EXPERIMENTAL_FLAG,
+            }
+          )}
+        </Alert>
+      )}
       <NameValueTable
         rows={[
           {
@@ -96,14 +109,7 @@ export function SchedulerSection({ llm }: { llm: LLMInferenceServiceJson }) {
             name: t('Priority classes'),
             value: ofPool.length ? (
               <Box>
-                {ofPool.map(o => (
-                  <Typography key={o.metadata.name} variant="body2">
-                    <Box component="code" sx={{ fontFamily: 'monospace' }}>
-                      {o.metadata.name}
-                    </Box>{' '}
-                    {t('priority {{p}}', { p: o.spec?.priority ?? 0 })}
-                  </Typography>
-                ))}
+                <ObjectiveGroups objectives={ofPool} />
                 <Typography variant="caption" color="text.secondary">
                   {t('Requests pick one with the header {{header}}.', {
                     header: objectiveHeader(env.eppVersion),

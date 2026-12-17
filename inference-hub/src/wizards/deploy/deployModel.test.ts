@@ -231,6 +231,35 @@ describe('LLMInferenceService generation', () => {
     expect((plain.spec as Record<string, any>).router.scheduler).toEqual({});
   });
 
+  it('starts the scheduler with experimental plugins only when it needs them', () => {
+    const scheduler = (patch: Partial<DeployForm>) =>
+      (
+        buildObjects(form({ schedulerStrategy: 'load', flowControl: true, ...patch }), V)[0]
+          .spec as Record<string, any>
+      ).router.scheduler;
+    const keyed = scheduler({ eppVersion: '0.10.0', teamFromClass: true, schedulerCpu: '1' });
+    expect(keyed.template.containers).toEqual([
+      {
+        name: 'main',
+        args: ['--allow-experimental-plugins'],
+        resources: { requests: { cpu: '1' } },
+      },
+    ]);
+    // 0.9 does not know the flag and would not start with it.
+    expect(scheduler({ eppVersion: '0.9.0', teamFromClass: true }).template).toBeUndefined();
+    expect(scheduler({ eppVersion: '0.10.0' }).template).toBeUndefined();
+  });
+
+  it('creates an objective per client with the service', () => {
+    const versions = { ...V, objective: 'llm-d.ai/v1' };
+    const clients = { critical: ['team-a-live'], standard: [], batch: ['team-a-nightly'] };
+    const objects = buildObjects(form({ clients }), versions);
+    expect(objects.map(o => o.metadata.name).slice(1)).toEqual(['team-a-live', 'team-a-nightly']);
+    expect(validateStep('serving', form({ clients: { critical: ['A!'] } }))).toHaveProperty(
+      'clients'
+    );
+  });
+
   it('creates the priority classes after the service, owned by it', () => {
     const versions = { ...V, objective: 'llm-d.ai/v1' };
     expect(buildObjects(form({ priorityClasses: true }), V)).toHaveLength(1);

@@ -1,6 +1,7 @@
 import {
   configFlowControl,
   DEFAULT_FLOW_CONTROL,
+  experimentalPlugins,
   flowControlAvailability,
   lintEppConfig,
   recognizeStrategy,
@@ -123,6 +124,12 @@ describe('flow control', () => {
       inline: { kind: 'EndpointPickerConfig', featureGates: ['flowControl'] },
     });
     expect(custom).toMatchObject({ strategy: 'custom', flowControl: true });
+    const keyed = strategyConfig('load', '1.0.0', { ...DEFAULT_FLOW_CONTROL, teamFromClass: true });
+    expect(keyed!.plugins).toContainEqual({
+      type: 'agent-identity',
+      parameters: { additionalSessionHeaders: ['x-llm-d-inference-objective'] },
+    });
+    expect(recognizeStrategy({ inline: keyed }).flow?.teamFromClass).toBe(true);
     // Only the feature gate, or limits the form cannot show: kept as a custom config.
     const gateOnly = { ...strategyConfig('load', '0.9.0')!, featureGates: ['flowControl'] };
     expect(recognizeStrategy({ inline: gateOnly })).toMatchObject({
@@ -191,6 +198,27 @@ describe('withPreciseArgs', () => {
     expect(withPreciseArgs('', 'm', '0.9.0')).toContain(
       'tcp://{{ ChildName .ObjectMeta.Name `-epp-service` }}:5557'
     );
+  });
+});
+
+describe('experimental plugins', () => {
+  const config = strategyConfig('load', '0.9.0', { ...DEFAULT_FLOW_CONTROL, teamFromClass: true });
+
+  it('need the flag from 0.10 on', () => {
+    expect(experimentalPlugins(config, '0.9.0')).toEqual([]);
+    expect(experimentalPlugins(config, '0.10.0')).toEqual(['agent-identity']);
+    expect(lintEppConfig(JSON.stringify(config), '0.10.0').warnings[0]).toMatch(/experimental/);
+  });
+
+  it('are reported when the scheduler may not load them', () => {
+    const spec = { config: { inline: config } };
+    expect(schedulerOverview(spec, undefined, '0.10.0').blockedPlugins).toEqual(['agent-identity']);
+    expect(schedulerOverview(spec, undefined, '0.9.0').blockedPlugins).toEqual([]);
+    const allowed = {
+      ...spec,
+      template: { containers: [{ name: 'main', args: ['--allow-experimental-plugins'] }] },
+    };
+    expect(schedulerOverview(allowed, undefined, '0.10.0').blockedPlugins).toEqual([]);
   });
 });
 

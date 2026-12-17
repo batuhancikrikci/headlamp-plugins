@@ -1,9 +1,12 @@
 import {
   childName,
+  clientObjectives,
+  clientsError,
   kservePoolName,
   md5Hex,
   objectiveHeader,
   priorityObjectives,
+  splitClients,
   withOwnerUids,
 } from './priorityClasses';
 
@@ -96,5 +99,39 @@ describe('priorityObjectives', () => {
     ];
     expect(withOwnerUids(objective, created).metadata.ownerReferences?.[0].uid).toBe('abc');
     expect(withOwnerUids(objective, []).metadata.ownerReferences?.[0].uid).toBeUndefined();
+  });
+});
+
+describe('client classes', () => {
+  const target = {
+    name: 'q',
+    namespace: 'ai',
+    objectiveApiVersion: 'llm-d.ai/v1alpha2',
+    poolName: 'q-inference-pool',
+    owner: { apiVersion: 'serving.kserve.io/v1alpha2', kind: 'LLMInferenceService', name: 'q' },
+  };
+
+  it('names an objective after every client', () => {
+    const objects = clientObjectives(target, {
+      critical: ['team-a-live'],
+      standard: [],
+      batch: ['team-a-nightly', 'team-b-nightly'],
+    });
+    expect(objects.map(o => [o.metadata.name, (o.spec as any).priority])).toEqual([
+      ['team-a-live', 100],
+      ['team-a-nightly', -10],
+      ['team-b-nightly', -10],
+    ]);
+    expect((objects[0].spec as any).poolRef.name).toBe('q-inference-pool');
+    expect(objects[0].metadata.ownerReferences?.[0].name).toBe('q');
+  });
+
+  it('splits pasted lists and checks the names', () => {
+    expect(splitClients(['a, b', 'c\nb;d'])).toEqual(['a', 'b', 'c', 'd']);
+    expect(clientsError({ critical: ['team-a.live'], batch: ['b1'] }, 'q')).toBeUndefined();
+    expect(clientsError({ critical: ['Team_A'] }, 'q')).toMatch(/lowercase/);
+    expect(clientsError({ critical: ['a'], batch: ['a'] }, 'q')).toMatch(/more than once/);
+    // The names of the shared classes are taken.
+    expect(clientsError({ critical: ['q-batch'] }, 'q')).toMatch(/more than once/);
   });
 });

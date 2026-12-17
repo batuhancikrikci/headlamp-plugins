@@ -13,7 +13,7 @@
  */
 import * as yaml from 'js-yaml';
 import { parseArgEntries, serializeArgs } from '../utils/args';
-import { PRIORITY_CLASSES } from './priorityClasses';
+import { objectiveHeader, PRIORITY_CLASSES } from './priorityClasses';
 import { parseVersion, versionAtLeast } from './scheduler';
 
 type Json = Record<string, any>;
@@ -188,6 +188,11 @@ export interface FlowControlSettings {
   ttl: number;
   /** Requests that may wait per priority class, by the suffix of the class (PRIORITY_CLASSES). */
   queueLimits: Record<string, number>;
+  /**
+   * Take the team from the header that picks the priority class when the request names no team. An
+   * API key policy of a gateway writes a single header, the client ID of the key.
+   */
+  teamFromClass?: boolean;
 }
 
 /** Requests that may wait per priority: the default of llm-d router 0.10 and later. */
@@ -207,6 +212,35 @@ export const DEFAULT_FLOW_CONTROL: FlowControlSettings = {
  * the default policy of the endpoint picker does not tell teams apart.
  */
 const FAIRNESS_POLICY = 'round-robin-fairness-policy';
+
+/** Reads the team of a request from other headers when it carries no fairness ID. */
+const AGENT_IDENTITY = 'agent-identity';
+
+/**
+ * Plugins llm-d router marks experimental: from 0.10 on the endpoint picker refuses to start with
+ * them unless it gets EXPERIMENTAL_FLAG, which 0.9 does not know.
+ */
+const EXPERIMENTAL_PLUGINS = new Set([
+  AGENT_IDENTITY,
+  'qos-contract',
+  'weighted-fair-share-fairness-policy',
+]);
+export const EXPERIMENTAL_FLAG = '--allow-experimental-plugins';
+
+/** The plugins of a config that need EXPERIMENTAL_FLAG in a llm-d router release. */
+export function experimentalPlugins(config: unknown, eppVersion?: string): string[] {
+  const plugins = (config as Json | undefined)?.plugins;
+  if (!Array.isArray(plugins) || !versionAtLeast(eppVersion, '0.10.0')) return [];
+  return plugins.map(p => p?.type).filter(type => EXPERIMENTAL_PLUGINS.has(type));
+}
+
+/** Whether container arguments allow experimental plugins. */
+export function allowsExperimental(args: unknown): boolean {
+  return (
+    Array.isArray(args) &&
+    args.some(a => a === EXPERIMENTAL_FLAG || a === `${EXPERIMENTAL_FLAG}=true`)
+  );
+}
 
 /**
  * The flowControl section: a band per priority class, and the template of the bands the endpoint
@@ -239,7 +273,9 @@ function readFlowControl(config: Json): FlowControlSettings | undefined {
     if (!Number.isInteger(limit)) return undefined;
     queueLimits[c.suffix] = limit;
   }
-  return { ttl: Number(ttl[1]), queueLimits };
+  const teamFromClass =
+    Array.isArray(config.plugins) && config.plugins.some((p: Json) => p?.type === AGENT_IDENTITY);
+  return { ttl: Number(ttl[1]), queueLimits, ...(teamFromClass ? { teamFromClass } : {}) };
 }
 
 /**
@@ -265,7 +301,18 @@ export function strategyConfig(
     apiVersion,
     kind,
     featureGates: [FLOW_CONTROL_GATE],
-    plugins: [...plugins, { type: FAIRNESS_POLICY }],
+    plugins: [
+      ...plugins,
+      { type: FAIRNESS_POLICY },
+      ...(flow.teamFromClass
+        ? [
+            {
+              type: AGENT_IDENTITY,
+              parameters: { additionalSessionHeaders: [objectiveHeader(eppVersion)] },
+            },
+          ]
+        : []),
+    ],
     ...rest,
     flowControl: flowControlSection(flow),
   };
@@ -457,6 +504,14 @@ export function lintEppConfig(text: string, eppVersion?: string): EppLint {
       );
     }
   }
+  const experimental = experimentalPlugins(cfg, eppVersion);
+  if (experimental.length) {
+    warnings.push(
+      `${experimental.join(
+        ', '
+      )}: experimental in llm-d router ${eppVersion}; the scheduler is started with ${EXPERIMENTAL_FLAG}.`
+    );
+  }
   const handlers = plugins.filter(
     p => typeof p?.type === 'string' && p.type.endsWith('-profile-handler')
   );
@@ -536,6 +591,8 @@ export interface SchedulerOverview {
   flowControl: FlowControlState;
   /** Where the flow control state comes from: KServe's status or the spec. */
   flowControlFrom: 'status' | 'spec';
+  /** Experimental plugins of the config the scheduler is not allowed to load: it does not start. */
+  blockedPlugins: string[];
 }
 
 /**
@@ -544,7 +601,11 @@ export interface SchedulerOverview {
  * releases it is read from the config, and is unknown when a ConfigMap or a --feature-gates flag
  * of the scheduler container may set it.
  */
-export function schedulerOverview(spec: Json | undefined, status?: Json): SchedulerOverview {
+export function schedulerOverview(
+  spec: Json | undefined,
+  status?: Json,
+  eppVersion?: string
+): SchedulerOverview {
   const recognized = recognizeStrategy(spec?.config);
   const reported = status?.features?.flowControl;
   const containers = (spec?.template?.containers || []) as Json[];
@@ -561,6 +622,11 @@ export function schedulerOverview(spec: Json | undefined, status?: Json): Schedu
     strategy: recognized.strategy,
     configMap: recognized.configMap,
     replicas: typeof spec?.replicas === 'number' ? spec.replicas : undefined,
+    blockedPlugins: containers.some(
+      c => allowsExperimental(c.args) || allowsExperimental(c.command)
+    )
+      ? []
+      : experimentalPlugins(spec?.config?.inline, eppVersion),
     ...(['Enabled', 'Disabled', 'Unknown'].includes(reported)
       ? { flowControl: reported as FlowControlState, flowControlFrom: 'status' as const }
       : { flowControl, flowControlFrom: 'spec' as const }),

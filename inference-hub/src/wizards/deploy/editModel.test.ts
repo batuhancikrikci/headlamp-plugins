@@ -388,6 +388,25 @@ describe('applyFormToEndpoint', () => {
     );
   });
 
+  it('adds the flag for experimental plugins, also when only KServe changed', () => {
+    const live = liveLlm();
+    (live.spec as Record<string, any>).router.scheduler = {};
+    const on = { schedulerStrategy: 'load', flowControl: true, teamFromClass: true } as const;
+    const old = edited(live, { ...on, eppVersion: '0.9.0' });
+    const schedulerOf = (o: KubeJson) => (o.spec as Record<string, any>).router.scheduler;
+    expect(schedulerOf(old).template).toBeUndefined();
+    const read = formFromEndpoint(old, 'LLMInferenceService');
+    expect(read.form.teamFromClass).toBe(true);
+    // KServe was upgraded: the same form now adds the flag.
+    const upgraded = edited(old, { eppVersion: '0.10.0' });
+    expect(schedulerOf(upgraded).template.containers).toEqual([
+      { name: 'main', args: ['--allow-experimental-plugins'] },
+    ]);
+    expect(schedulerOf(edited(upgraded, { eppVersion: '0.10.0' }))).toEqual(schedulerOf(upgraded));
+    const off = edited(upgraded, { eppVersion: '0.10.0', teamFromClass: false });
+    expect(schedulerOf(off).template).toBeUndefined();
+  });
+
   it('adds the precise routing environment once', () => {
     const live = liveLlm();
     (live.spec as Record<string, any>).router.scheduler = {};

@@ -29,6 +29,12 @@ All notable changes to the Inference Hub plugin are documented here. The format 
   `InferenceObjective`s for its pool, owned by it so they are deleted with it. The step shows the
   header that picks a class (`x-llm-d-inference-objective`) and warns when flow control is off. The
   edit form lists the objectives of the pool and creates the missing classes.
+- Clients can get a priority class: the deploy wizard and the edit form create an `InferenceObjective`
+  per client ID, for a gateway that writes the class from the API key or JWT of the client. The
+  README has Envoy Gateway examples; the plugin does not create gateway policies. "Count every API
+  key as a team" lets the scheduler take the team from the same header (`agent-identity` plugin) and
+  adds `--allow-experimental-plugins` from llm-d router 0.10 on, which refuses to start without it.
+  The endpoint page warns when the argument is missing.
 - With more than one scheduler replica KServe keeps one active and the others as standbys that are
   not ready until they take over. The scheduler replicas field explains it, and the pods table, the
   llm-d scheduler section and Diagnose show those pods as standbys instead of a problem.

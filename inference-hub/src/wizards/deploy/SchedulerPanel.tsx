@@ -19,6 +19,7 @@ import { ChoiceCard } from '../../components/common/ChoiceCard';
 import { useCoreList, useResourceList } from '../../hooks/useLive';
 import {
   configFlowControl,
+  EXPERIMENTAL_FLAG,
   flowControlAvailability,
   lintEppConfig,
   PRECISE_BLOCK_SIZE,
@@ -28,6 +29,7 @@ import {
   withPreciseArgs,
 } from '../../resources/eppConfig';
 import { FAIRNESS_HEADER, PRIORITY_CLASSES } from '../../resources/priorityClasses';
+import { versionAtLeast } from '../../resources/scheduler';
 import { KubeJson } from '../../resources/types';
 import { PriorityClasses } from './PriorityClasses';
 import { fieldError, StepProps } from './stepTypes';
@@ -241,6 +243,35 @@ function QueueFields({ form, update, errors }: Pick<StepProps, 'form' | 'update'
           { header: FAIRNESS_HEADER }
         )}
       </Typography>
+      <FormControlLabel
+        sx={{ mt: 1 }}
+        control={
+          <Switch
+            size="small"
+            checked={form.teamFromClass}
+            onChange={e => update({ teamFromClass: e.target.checked })}
+          />
+        }
+        label={t('Count every API key as a team')}
+      />
+      <Typography variant="caption" color="text.secondary" component="div">
+        {t(
+          'For gateways that identify clients by API key: an API key policy writes one header, the class, so the scheduler reads the team from it too (agent-identity plugin). A team with three keys of a class gets three turns. Leave it off when the gateway writes both headers, for example from the claims of a JWT.'
+        )}
+      </Typography>
+      {form.teamFromClass && (
+        <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
+          {versionAtLeast(form.eppVersion, '0.10.0')
+            ? t(
+                'The plugin is experimental in llm-d router {{v}}, so the scheduler is started with {{flag}}.',
+                { v: form.eppVersion, flag: EXPERIMENTAL_FLAG }
+              )
+            : t(
+                'After an upgrade to KServe 0.21 or later, open Edit and save once: the plugin is experimental from llm-d router 0.10 on, and the scheduler then needs {{flag}} to start.',
+                { flag: EXPERIMENTAL_FLAG }
+              )}
+        </Typography>
+      )}
     </Box>
   );
 }

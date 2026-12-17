@@ -103,14 +103,16 @@ export function EditReview({
         <Alert severity="info">{t('Nothing has changed yet.')}</Alert>
       ) : (
         <>
-          <SimpleTable
-            data={changes}
-            columns={[
-              { label: t('Setting'), getter: (c: FormChange) => t(c.label) },
-              { label: t('Now'), getter: (c: FormChange) => c.from },
-              { label: t('After saving'), getter: (c: FormChange) => c.to },
-            ]}
-          />
+          {changes.length > 0 && (
+            <SimpleTable
+              data={changes}
+              columns={[
+                { label: t('Setting'), getter: (c: FormChange) => t(c.label) },
+                { label: t('Now'), getter: (c: FormChange) => c.from },
+                { label: t('After saving'), getter: (c: FormChange) => c.to },
+              ]}
+            />
+          )}
           {restartsPods(original, form) && (
             <Alert severity="warning">
               {t('Saving makes KServe replace the model server pods; the model loads again.')}

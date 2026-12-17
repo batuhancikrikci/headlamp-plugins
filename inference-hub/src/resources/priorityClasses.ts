@@ -137,13 +137,13 @@ export function priorityObjectiveName(service: string, suffix: string): string {
   return `${service}-${suffix}`;
 }
 
-/** InferenceObjectives of the priority classes, owned by the service so they go with it. */
-export function priorityObjectives(target: PriorityTarget): KubeJson[] {
-  return PRIORITY_CLASSES.filter(c => !target.only || target.only.includes(c.suffix)).map(c => ({
+/** An InferenceObjective of the service's pool, owned by the service so it goes with it. */
+function objective(target: PriorityTarget, name: string, priority: number): KubeJson {
+  return {
     apiVersion: target.objectiveApiVersion,
     kind: 'InferenceObjective',
     metadata: {
-      name: priorityObjectiveName(target.name, c.suffix),
+      name,
       namespace: target.namespace,
       ownerReferences: [
         {
@@ -155,13 +155,68 @@ export function priorityObjectives(target: PriorityTarget): KubeJson[] {
       ] as ObjectMeta['ownerReferences'],
     },
     spec: {
-      priority: c.priority,
+      priority,
       ...objectivePoolTarget(target.objectiveApiVersion, {
         name: target.poolName,
         group: POOL_GROUP,
       }),
     },
-  }));
+  };
+}
+
+/** InferenceObjectives of the priority classes of a service. */
+export function priorityObjectives(target: PriorityTarget): KubeJson[] {
+  return PRIORITY_CLASSES.filter(c => !target.only || target.only.includes(c.suffix)).map(c =>
+    objective(target, priorityObjectiveName(target.name, c.suffix), c.priority)
+  );
+}
+
+/**
+ * Client IDs per priority class, by the suffix of the class. A client is what the gateway
+ * identifies, e.g. an API key: one per team and job, so a team can have jobs of several classes.
+ */
+export type ClientClasses = Record<string, string[]>;
+
+export const NO_CLIENTS: ClientClasses = Object.fromEntries(
+  PRIORITY_CLASSES.map(c => [c.suffix, []])
+);
+
+/** Splits typed or pasted client IDs (spaces, commas, semicolons, new lines), without repeats. */
+export function splitClients(values: string[]): string[] {
+  return Array.from(new Set(values.flatMap(v => v.split(/[\s,;]+/)).filter(Boolean)));
+}
+
+export function hasClients(clients: ClientClasses): boolean {
+  return Object.values(clients).some(ids => ids.length > 0);
+}
+
+/**
+ * InferenceObjectives named after the clients, so the client ID the gateway writes into the class
+ * header picks the priority of the client.
+ */
+export function clientObjectives(
+  target: Omit<PriorityTarget, 'only'>,
+  clients: ClientClasses
+): KubeJson[] {
+  return PRIORITY_CLASSES.flatMap(c =>
+    (clients[c.suffix] || []).map(id => objective(target, id, c.priority))
+  );
+}
+
+/** Why the client IDs cannot be used as names of InferenceObjectives of a service. */
+export function clientsError(clients: ClientClasses, service: string): string | undefined {
+  const seen = new Set(PRIORITY_CLASSES.map(c => priorityObjectiveName(service, c.suffix)));
+  for (const id of Object.values(clients).flat()) {
+    if (
+      id.length > 253 ||
+      !/^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$/.test(id)
+    ) {
+      return `${id}: use lowercase letters, digits, "-" and ".", starting and ending with a letter or digit.`;
+    }
+    if (seen.has(id)) return `${id} is used more than once.`;
+    seen.add(id);
+  }
+  return undefined;
 }
 
 /**

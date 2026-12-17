@@ -8,7 +8,13 @@
  * form writes back the same object.
  */
 import { ContainerSpec, EndpointKind, STOP_ANNOTATION } from '../../resources/endpoint';
-import { PRECISE_ENV, recognizeStrategy } from '../../resources/eppConfig';
+import {
+  allowsExperimental,
+  EXPERIMENTAL_FLAG,
+  experimentalPlugins,
+  PRECISE_ENV,
+  recognizeStrategy,
+} from '../../resources/eppConfig';
 import { KubeJson } from '../../resources/types';
 import { shellJoin, shellWords } from '../../utils/args';
 import { decodeLoadQuery } from '../../utils/sweep';
@@ -203,7 +209,11 @@ function schedulerFields(scheduler: Json): Partial<DeployForm> {
       (recognized.strategy === 'load' || recognized.strategy === 'precise') &&
       !!recognized.flowControl,
     ...(recognized.flow
-      ? { queueTtl: recognized.flow.ttl, queueLimits: recognized.flow.queueLimits }
+      ? {
+          queueTtl: recognized.flow.ttl,
+          queueLimits: recognized.flow.queueLimits,
+          teamFromClass: !!recognized.flow.teamFromClass,
+        }
       : {}),
   };
 }
@@ -218,12 +228,17 @@ function schedulerHasOtherSettings(scheduler: Json): boolean {
   return (
     Object.keys(template).some(k => k !== 'containers') ||
     containers.length > 1 ||
-    containers.some(c => Object.keys(c).some(k => k !== 'name' && k !== 'resources'))
+    containers.some(c =>
+      Object.keys(c).some(
+        k =>
+          k !== 'name' && k !== 'resources' && !(k === 'args' && same(c.args, [EXPERIMENTAL_FLAG]))
+      )
+    )
   );
 }
 
-/** Sets or removes the CPU and memory of the scheduler container, keeping its other settings. */
-function applySchedulerResources(scheduler: Json, original: DeployForm, form: DeployForm) {
+/** The scheduler container of the service's own template, added when it has none. */
+function schedulerContainer(scheduler: Json): Json {
   scheduler.template = scheduler.template || {};
   const template = scheduler.template as Json;
   template.containers = template.containers || [];
@@ -232,6 +247,41 @@ function applySchedulerResources(scheduler: Json, original: DeployForm, form: De
     main = { name: 'main' };
     template.containers.push(main);
   }
+  return main;
+}
+
+/** Removes a scheduler container left with only its name, and an empty template. */
+function dropEmptyContainer(scheduler: Json, main: Json) {
+  const template = scheduler.template as Json;
+  if (Object.keys(main).length === 1) {
+    template.containers = (template.containers as Json[]).filter(c => c !== main);
+  }
+  if (!(template.containers as Json[]).length) delete template.containers;
+  dropEmpty(scheduler, 'template');
+}
+
+/**
+ * Adds the flag that allows experimental plugins when the config has any, and removes it with the
+ * last one of them. It is also added when the form did not change: a config written for llm-d
+ * router 0.9 needs the flag once KServe deploys a later release.
+ */
+function syncExperimentalFlag(scheduler: Json, before: unknown, form: DeployForm) {
+  const needed = experimentalPlugins(scheduler.config?.inline, form.eppVersion).length > 0;
+  const allowed = allowsExperimental(mainContainer(scheduler.template)?.args);
+  if (needed && !allowed) {
+    const main = schedulerContainer(scheduler);
+    main.args = [...(main.args || []), EXPERIMENTAL_FLAG];
+  } else if (!needed && allowed && experimentalPlugins(before, form.eppVersion).length > 0) {
+    const main = schedulerContainer(scheduler);
+    main.args = (main.args as string[]).filter(a => !allowsExperimental([a]));
+    if (!main.args.length) delete main.args;
+    dropEmptyContainer(scheduler, main);
+  }
+}
+
+/** Sets or removes the CPU and memory of the scheduler container, keeping its other settings. */
+function applySchedulerResources(scheduler: Json, original: DeployForm, form: DeployForm) {
+  const main = schedulerContainer(scheduler);
   main.resources = main.resources || {};
   const res = main.resources as Json;
   res.requests = res.requests || {};
@@ -244,12 +294,7 @@ function applySchedulerResources(scheduler: Json, original: DeployForm, form: De
   dropEmpty(res, 'requests');
   dropEmpty(res, 'limits');
   dropEmpty(main, 'resources');
-  // A container left with only its name, and an empty template, are removed again.
-  if (Object.keys(main).length === 1) {
-    template.containers = (template.containers as Json[]).filter(c => c !== main);
-  }
-  if (!(template.containers as Json[]).length) delete template.containers;
-  dropEmpty(scheduler, 'template');
+  dropEmptyContainer(scheduler, main);
 }
 
 /** Writes the scheduler settings of the form into spec.router.scheduler, field by field. */
@@ -275,7 +320,8 @@ function applyScheduler(scheduler: Json, original: DeployForm, form: DeployForm)
       'schedulerConfigYaml',
       'flowControl',
       'queueTtl',
-      'queueLimits'
+      'queueLimits',
+      'teamFromClass'
     )
   ) {
     setOrDelete(scheduler, 'config', schedulerConfigFor(form));
@@ -574,10 +620,14 @@ function applyLlm(spec: Json, original: DeployForm, form: DeployForm) {
   }
   if (changed(original, form, 'routing')) {
     setOrDelete(spec, 'router', routerFor(form));
-  } else if (form.routing === 'scheduler' && changed(original, form, ...SCHEDULER_KEYS)) {
-    spec.router = spec.router || {};
-    spec.router.scheduler = spec.router.scheduler || {};
-    applyScheduler(spec.router.scheduler, original, form);
+  } else if (form.routing === 'scheduler') {
+    const before = spec.router?.scheduler?.config?.inline;
+    if (changed(original, form, ...SCHEDULER_KEYS)) {
+      spec.router = spec.router || {};
+      spec.router.scheduler = spec.router.scheduler || {};
+      applyScheduler(spec.router.scheduler, original, form);
+    }
+    if (spec.router?.scheduler) syncExperimentalFlag(spec.router.scheduler, before, form);
   }
   if (
     !changed(original, form, 'routing') &&
