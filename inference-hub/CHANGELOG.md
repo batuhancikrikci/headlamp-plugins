@@ -30,6 +30,8 @@ All notable changes to the Inference Hub plugin are documented here. The format 
 - The endpoint page of a service with the llm-d scheduler has an llm-d scheduler section: how it
   routes, the llm-d router release, the scheduler replicas, flow control (as KServe reports it
   where it does, otherwise read from the spec) and the priority classes of its pool.
+- The Inference Gateway page can delete an `InferenceObjective`, after a confirmation that names
+  every pool it applies to when there is more than one.
 
 ### Changed
 

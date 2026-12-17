@@ -37,6 +37,7 @@ import {
 } from '../../resources/templates';
 import { KubeJson } from '../../resources/types';
 import { classifyConditions } from '../../utils/health';
+import { DeleteObjectiveDialog } from './DeleteObjectiveDialog';
 import { TopologyDiagram } from './TopologyDiagram';
 
 type Editing = { obj: KubeJson; mode: EditorMode } | null;
@@ -46,11 +47,14 @@ function YamlButtons({
   id,
   discovery,
   onEdit,
+  onDelete,
 }: {
   obj: KubeJson;
   id: ResourceId;
   discovery: Discovery;
   onEdit: (e: Editing) => void;
+  /** Adds a delete button. */
+  onDelete?: () => void;
 }) {
   const group = (obj.apiVersion || '').split('/')[0] || locationsOf(discovery, id)[0]?.group || '';
   return (
@@ -83,6 +87,22 @@ function YamlButtons({
         icon="mdi:pencil-outline"
         onClick={() => onEdit({ obj, mode: 'edit' })}
       />
+      {onDelete && (
+        <GuardedButton
+          iconOnly
+          size="small"
+          check={{
+            verb: 'delete',
+            group,
+            resource: id,
+            namespace: obj.metadata.namespace,
+            name: obj.metadata.name,
+          }}
+          label={t('Delete')}
+          icon="mdi:delete-outline"
+          onClick={onDelete}
+        />
+      )}
     </Box>
   );
 }
@@ -91,10 +111,12 @@ function ChainCard({
   chain,
   discovery,
   onEdit,
+  onDeleteObjective,
 }: {
   chain: PoolChain;
   discovery: Discovery;
   onEdit: (e: Editing) => void;
+  onDeleteObjective: (objective: ObjectiveJson) => void;
 }) {
   const { pool } = chain;
   const objectiveLoc = locationsOf(discovery, 'inferenceobjectives')[0];
@@ -195,6 +217,7 @@ function ChainCard({
                         id="inferenceobjectives"
                         discovery={discovery}
                         onEdit={onEdit}
+                        onDelete={() => onDeleteObjective(o)}
                       />
                     ),
                   },
@@ -268,6 +291,7 @@ function Gateway({ discovery }: { discovery: Discovery }) {
   );
   const filterFunc = useFilterFunc<InferencePoolJson>();
   const [editing, setEditing] = React.useState<Editing>(null);
+  const [deleting, setDeleting] = React.useState<ObjectiveJson | null>(null);
 
   const chains = React.useMemo(
     () =>
@@ -353,7 +377,13 @@ function Gateway({ discovery }: { discovery: Discovery }) {
           </Alert>
         )}
         {chains.map(chain => (
-          <ChainCard key={chain.pool.key} chain={chain} discovery={discovery} onEdit={setEditing} />
+          <ChainCard
+            key={chain.pool.key}
+            chain={chain}
+            discovery={discovery}
+            onEdit={setEditing}
+            onDeleteObjective={setDeleting}
+          />
         ))}
       </>
     );
@@ -426,6 +456,11 @@ function Gateway({ discovery }: { discovery: Discovery }) {
           onClose={() => setEditing(null)}
         />
       )}
+      <DeleteObjectiveDialog
+        objective={deleting}
+        pools={pools.items.map(normalizePool)}
+        onClose={() => setDeleting(null)}
+      />
     </>
   );
 }
