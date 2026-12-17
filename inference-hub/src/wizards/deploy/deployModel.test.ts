@@ -1,3 +1,4 @@
+import { NO_SPECULATIVE } from '../../resources/speculative';
 import {
   buildObjects,
   defaultForm,
@@ -436,6 +437,53 @@ describe('LLMInferenceService generation', () => {
       'nvidia.com/gpu.product': 'NVIDIA-H100-80GB-HBM3',
     });
     expect(spec.prefill.template.serviceAccountName).toBe('hf-reader');
+  });
+
+  it('adds speculative decoding to the decode pods only', () => {
+    const speculative = {
+      ...NO_SPECULATIVE,
+      method: 'eagle3' as const,
+      cache: 'qwen-eagle3',
+      storageKey: '0123456789abcdef',
+      pvc: 'qwen-h100',
+    };
+    const [llm] = buildObjects(
+      form({ prefillDecode: true, extraArgs: '--max-model-len=32768', speculative }),
+      V
+    );
+    const spec = llm.spec as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const decode = spec.template.containers[0];
+    expect(decode.env).toEqual([
+      {
+        name: 'VLLM_ADDITIONAL_ARGS',
+        value: `--max-model-len=32768 --speculative-config '{"method":"eagle3","model":"/mnt/speculator/qwen-eagle3","num_speculative_tokens":3}'`,
+      },
+    ]);
+    expect(decode.volumeMounts).toEqual([
+      {
+        name: 'speculator-model',
+        mountPath: '/mnt/speculator/qwen-eagle3',
+        subPath: 'models/0123456789abcdef',
+        readOnly: true,
+      },
+    ]);
+    expect(spec.template.volumes).toEqual([
+      { name: 'speculator-model', persistentVolumeClaim: { claimName: 'qwen-h100' } },
+    ]);
+    const prefill = spec.prefill.template;
+    expect(prefill.containers[0].env).toEqual([
+      { name: 'VLLM_ADDITIONAL_ARGS', value: '--max-model-len=32768' },
+    ]);
+    expect(prefill.containers[0]).not.toHaveProperty('volumeMounts');
+    expect(prefill).not.toHaveProperty('volumes');
+
+    expect(
+      validateStep('serving', form({ speculative: { ...speculative, pvc: '' } }))
+    ).toHaveProperty('speculative');
+    expect(
+      validateStep('serving', form({ speculative, speculativeBlocked: 'Not downloaded' }))
+    ).toEqual({ speculative: 'Not downloaded' });
+    expect(validateStep('serving', form({ speculative }))).toEqual({});
   });
 
   it('omits the router for in-cluster only services and GPUs for CPU models', () => {

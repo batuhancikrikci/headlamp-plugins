@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GpuNode } from '../../resources/gpu';
+import { NO_SPECULATIVE } from '../../resources/speculative';
 import { KubeJson } from '../../resources/types';
 import { checkFit, withoutEndpoint } from '../../utils/gpuFit';
 import {
@@ -239,6 +240,19 @@ describe('applyFormToEndpoint', () => {
       { prefillDecode: true, prefillReplicas: 2, gatewayName: 'gw', gatewayNamespace: 'infra' },
       { routing: 'none', image: 'vllm:custom', extraArgs: '--enable-prefix-caching' },
       { nodeSelector: { pool: 'gpu' }, serviceAccountName: 'hf', profiles: ['a', 'b'] },
+      {
+        prefillDecode: true,
+        extraArgs: '--enable-prefix-caching',
+        speculative: {
+          ...NO_SPECULATIVE,
+          method: 'draft_model',
+          cache: 'small',
+          storageKey: '0123456789abcdef',
+          pvc: 'm-h100',
+          extra: '{"draft_tensor_parallel_size":1}',
+        },
+      },
+      { speculative: { ...NO_SPECULATIVE, method: 'mtp', mtpMethod: 'deepseek_mtp', tokens: 1 } },
     ];
     for (const patch of forms) {
       const form: DeployForm = {
@@ -503,6 +517,53 @@ describe('applyFormToEndpoint', () => {
     (live.spec as any).prefill = withPrefill.prefill;
     expect((edited(live, { prefillDecode: false }).spec as any).prefill).toBeUndefined();
     expect((edited(live, { prefillReplicas: 3 }).spec as any).prefill.replicas).toBe(3);
+  });
+
+  it('adds, reads back and removes speculative decoding in the decode pods only', () => {
+    const live = liveLlm();
+    (live.metadata.annotations as Record<string, string>)['serving.kserve.io/nodegroup'] = 'h100';
+    (live.spec as any).prefill = { template: { containers: [{ name: 'main' }] } };
+    const speculative = {
+      ...NO_SPECULATIVE,
+      method: 'eagle3' as const,
+      cache: 'qwen3-14b-eagle3',
+      storageKey: 'fedcba9876543210',
+      pvc: 'qwen3-14b-fp8-h100',
+    };
+    const on = edited(live, { speculative });
+    const spec = on.spec as any;
+    const main = spec.template.containers[0];
+    expect(main.env).toEqual([
+      { name: 'HF_HUB_OFFLINE', value: '1' },
+      {
+        name: 'VLLM_ADDITIONAL_ARGS',
+        value: `--max-model-len=32768 --speculative-config '{"method":"eagle3","model":"/mnt/speculator/qwen3-14b-eagle3","num_speculative_tokens":3}'`,
+      },
+    ]);
+    expect(main.volumeMounts).toEqual([
+      {
+        name: 'speculator-model',
+        mountPath: '/mnt/speculator/qwen3-14b-eagle3',
+        subPath: 'models/fedcba9876543210',
+        readOnly: true,
+      },
+    ]);
+    expect(spec.template.volumes).toEqual([
+      { name: 'speculator-model', persistentVolumeClaim: { claimName: 'qwen3-14b-fp8-h100' } },
+    ]);
+    expect(spec.template.containers[1]).toEqual({ name: 'sidecar', image: 'busybox' });
+    expect(spec.prefill.template).toEqual({ containers: [{ name: 'main' }] });
+
+    const { form } = formFromEndpoint(on, 'LLMInferenceService');
+    expect(form).toMatchObject({
+      speculative,
+      nodeGroup: 'h100',
+      extraArgs: '--max-model-len=32768',
+    });
+    expect(restartsPods(form, { ...form, speculative: { ...speculative, tokens: 5 } })).toBe(true);
+
+    const off = applyFormToEndpoint(on, form, { ...form, speculative: NO_SPECULATIVE });
+    expect(off).toEqual(writableCopy(live));
   });
 
   it('keeps labels, annotations (including stop) and the resourceVersion', () => {

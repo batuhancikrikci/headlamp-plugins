@@ -58,6 +58,14 @@ All notable changes to the Inference Hub plugin are documented here. The format 
   `ServiceMonitor` example.
 - The Inference Gateway page can delete an `InferenceObjective`, after a confirmation that names
   every pool it applies to when there is more than one.
+- Speculative decoding in the deploy wizard and the edit form: `--speculative-config` in
+  `VLLM_ADDITIONAL_ARGS` of the decode pods with EAGLE-3 or a draft model from the catalog, n-gram
+  lookup or MTP, the number of speculative tokens and optional extra JSON keys. A catalog model is
+  mounted read-only at `/mnt/speculator/<name>` from the PVC KServe creates for the main model; the
+  wizard blocks a helper model that is not cached, or not downloaded on any node, in the node group
+  of the main model. Removing it deletes the argument, mount and volume together.
+- A catalog entry page shows where the weights lie: the directory ID KServe downloads them into, the
+  path on the nodes of each node group and the `pvc://` URI of the model.
 
 ### Changed
 

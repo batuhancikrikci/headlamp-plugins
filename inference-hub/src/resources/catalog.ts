@@ -5,6 +5,7 @@
 import { HealthSummary } from '../utils/health';
 import { ModelInfo, parseModelUri } from '../utils/modelInfo';
 import { parseQuantity } from '../utils/quantity';
+import { sha256Hex } from '../utils/sha256';
 import { ANNOTATION_PREFIX, readAnnotation } from './annotations';
 import { ModelEndpoint } from './endpoint';
 import { KubeJson } from './types';
@@ -113,6 +114,8 @@ export interface CatalogEntry {
   modelSize?: string;
   sizeBytes?: number;
   nodeGroups: string[];
+  /** Directory of the model under models/ on the node group disks (storageKey). */
+  storageKey: string;
   serviceAccountName?: string;
   copies: { available: number; total: number; failed: number };
   nodes: NodeCopy[];
@@ -215,6 +218,7 @@ export function catalogEntry(
     modelSize: size !== undefined ? String(size) : undefined,
     sizeBytes: sizeBytes !== undefined && isFinite(sizeBytes) ? sizeBytes : undefined,
     nodeGroups: lmc.spec?.nodeGroups || [],
+    storageKey: storageKey(uri),
     serviceAccountName: lmc.spec?.serviceAccountName,
     copies,
     nodes,
@@ -223,6 +227,51 @@ export function catalogEntry(
     createdAt: lmc.metadata.creationTimestamp,
     raw: lmc,
   };
+}
+
+/**
+ * The directory KServe downloads a cached model into, under models/ of the node group disk: the
+ * first 16 hex characters of the SHA-256 of the source URI exactly as written (v1alpha1
+ * GetStorageKey); a trailing slash gives another directory.
+ */
+export function storageKey(sourceModelUri: string): string {
+  return sourceModelUri ? sha256Hex(sourceModelUri).slice(0, 16) : '';
+}
+
+/**
+ * The PersistentVolumeClaim KServe creates in the namespace of a service that uses a cached model:
+ * the cache name and the node group of the service (KServe 0.20 to 0.22).
+ */
+export function cachePvcName(cacheName: string, nodeGroup: string): string {
+  return `${cacheName}-${nodeGroup}`;
+}
+
+/** Where a cached model lies for one of its node groups. */
+export interface CacheLocation {
+  nodeGroup: string;
+  /** Directory on every node of the group; undefined when the node group is not readable. */
+  nodePath?: string;
+  pvc: string;
+  /** The model as a pvc:// URI, valid in a namespace with a service that uses the cache. */
+  pvcUri: string;
+}
+
+/** The location of a cached model on each of its node groups. */
+export function cacheLocations(
+  entry: Pick<CatalogEntry, 'name' | 'nodeGroups' | 'storageKey'>,
+  groups: LocalModelNodeGroupJson[]
+): CacheLocation[] {
+  return entry.nodeGroups.map(nodeGroup => {
+    const pv = groups.find(g => g.metadata.name === nodeGroup)?.spec?.persistentVolumeSpec;
+    const root = pv?.local?.path || pv?.hostPath?.path;
+    const pvc = cachePvcName(entry.name, nodeGroup);
+    return {
+      nodeGroup,
+      nodePath: root ? `${root.replace(/\/+$/, '')}/models/${entry.storageKey}` : undefined,
+      pvc,
+      pvcUri: `pvc://${pvc}/models/${entry.storageKey}`,
+    };
+  });
 }
 
 /** Free-text match over the fields a user would search for. */

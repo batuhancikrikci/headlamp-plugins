@@ -26,12 +26,15 @@ import { YamlEditorDialog } from '../../components/common/YamlEditorDialog';
 import { useCurrentCluster } from '../../hooks/useCluster';
 import { useEndpoints } from '../../hooks/useEndpoints';
 import { useGpuFleet } from '../../hooks/useGpuFleet';
-import { useLivePath } from '../../hooks/useLive';
+import { useLivePath, useResourceList } from '../../hooks/useLive';
 import {
+  CacheLocation,
+  cacheLocations,
   CatalogEntry,
   catalogEntry,
   EndpointRef,
   LocalModelCacheJson,
+  LocalModelNodeGroupJson,
   NodeCopy,
 } from '../../resources/catalog';
 import { RESOURCES } from '../../resources/definitions';
@@ -39,6 +42,40 @@ import { deployUrl, DETAIL_PAGES, PAGES } from '../../routes';
 import { checkFit, estimateServingMemory, gpusForMemory } from '../../utils/gpuFit';
 import { formatParams } from '../../utils/modelInfo';
 import { formatBytes } from '../../utils/quantity';
+
+/** The directory of the model on the node group disks, and how a pod can mount it. */
+function DiskLocation({ entry }: { entry: CatalogEntry }) {
+  const groups = useResourceList<LocalModelNodeGroupJson>('localmodelnodegroups', {}, 60000);
+  return (
+    <Box>
+      <NameValueTable
+        rows={[{ name: t('Directory ID'), value: <CopyableCode code={entry.storageKey} /> }]}
+      />
+      {entry.nodeGroups.length > 0 && (
+        <SimpleTable
+          data={cacheLocations(entry, groups.items)}
+          columns={[
+            { label: t('Node group'), getter: (l: CacheLocation) => l.nodeGroup },
+            {
+              label: t('Path on the nodes'),
+              getter: (l: CacheLocation) =>
+                l.nodePath ? <CopyableCode code={l.nodePath} /> : t('Node group not readable'),
+            },
+            {
+              label: t('PVC in a namespace that uses it'),
+              getter: (l: CacheLocation) => <CopyableCode code={l.pvcUri} />,
+            },
+          ]}
+        />
+      )}
+      <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>
+        {t(
+          'KServe names the directory after the source URI (the first 16 characters of its SHA-256), so another URI, even with a trailing slash, is another directory. Do not rename it: the node agent deletes directories under models/ that no cache names. KServe creates the PVC only in a namespace where a service uses this model; every PVC of a node group points at the same disk.'
+        )}
+      </Typography>
+    </Box>
+  );
+}
 
 /** Where the model would run: GPUs per replica by GPU model and whether one replica fits now. */
 function ServingFit({ entry }: { entry: CatalogEntry }) {
@@ -251,6 +288,10 @@ function EntryBody({ discovery, name }: { discovery: Discovery; name: string }) 
           </SectionBox>
         </Grid>
       </Grid>
+
+      <SectionBox title={t('Location on disk')}>
+        <DiskLocation entry={entry} />
+      </SectionBox>
 
       <SectionBox title={t('Cached copies')}>
         {entry.nodes.length === 0 ? (

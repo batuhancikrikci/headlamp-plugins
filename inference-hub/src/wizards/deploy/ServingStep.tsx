@@ -25,6 +25,7 @@ import { ProfileJson, summarizeProfile } from '../../resources/profile';
 import { KubeJson } from '../../resources/types';
 import { DeployMode, RoutingMode } from './deployModel';
 import { SchedulerPanel } from './SchedulerPanel';
+import { SpeculativeFields } from './SpeculativeFields';
 import { fieldError, StepProps } from './stepTypes';
 
 const MODES: Array<{
@@ -355,6 +356,11 @@ export function ServingStep(props: StepProps) {
             }
           />
         </Grid>
+        {form.mode === 'llm' && (
+          <Grid item xs={12}>
+            <SpeculativeFields {...props} />
+          </Grid>
+        )}
       </Grid>
     </Box>
   );

@@ -15,11 +15,18 @@ import {
   PRECISE_ENV,
   recognizeStrategy,
 } from '../../resources/eppConfig';
+import {
+  applySpeculatorVolume,
+  describeSpeculative,
+  NODE_GROUP_ANNOTATION,
+  readSpeculative,
+} from '../../resources/speculative';
 import { KubeJson } from '../../resources/types';
 import { shellJoin, shellWords } from '../../utils/args';
 import { decodeLoadQuery } from '../../utils/sweep';
 import {
   AUTOSCALER_KEYS,
+  decodeArgs,
   defaultForm,
   DeployForm,
   describeAutoscaler,
@@ -104,6 +111,12 @@ function catalogFields(uri: string, catalog: CatalogRef[]) {
     : { source: 'custom' as const };
 }
 
+/** The extra vLLM arguments of the decode pods, with speculative decoding read out of them. */
+function speculativeFields(args: string, template: Json) {
+  const { settings, extraArgs } = readSpeculative(args, template);
+  return { extraArgs, speculative: settings };
+}
+
 function llmSource(obj: KubeJson, catalog: CatalogRef[]): EditSource {
   const spec = asObject(obj.spec);
   const template = asObject(spec.template);
@@ -119,7 +132,8 @@ function llmSource(obj: KubeJson, catalog: CatalogRef[]): EditSource {
     ...catalogFields(uri, catalog),
     profiles: (spec.baseRefs || []).map((r: Json) => r.name).filter(Boolean),
     image: main?.image || '',
-    extraArgs: main?.env?.find(e => e.name === VLLM_ARGS_ENV)?.value || '',
+    ...speculativeFields(main?.env?.find(e => e.name === VLLM_ARGS_ENV)?.value || '', template),
+    nodeGroup: obj.metadata.annotations?.[NODE_GROUP_ANNOTATION] || '',
     serviceAccountName: template.serviceAccountName || '',
     nodeSelector: { ...(template.nodeSelector || {}) },
     prefillDecode: !!spec.prefill,
@@ -561,7 +575,8 @@ function applyVllmArgs(container: Json, args: string) {
 }
 
 /** Applies the container and pod settings of the form to an LLMInferenceService workload. */
-function applyLlmWorkload(workload: Json, original: DeployForm, form: DeployForm) {
+/** `decode` is false for spec.prefill, which gets no speculative decoding. */
+function applyLlmWorkload(workload: Json, original: DeployForm, form: DeployForm, decode = true) {
   workload.template = workload.template || {};
   const template = workload.template as Json;
   template.containers = template.containers || [];
@@ -571,7 +586,14 @@ function applyLlmWorkload(workload: Json, original: DeployForm, form: DeployForm
     template.containers.push(main);
   }
   if (changed(original, form, 'image')) setOrDelete(main, 'image', form.image);
-  if (changed(original, form, 'extraArgs')) applyVllmArgs(main, form.extraArgs);
+  if (!decode) {
+    if (changed(original, form, 'extraArgs')) applyVllmArgs(main, form.extraArgs);
+  } else if (decodeArgs(original) !== decodeArgs(form)) {
+    applyVllmArgs(main, decodeArgs(form));
+  }
+  if (decode && changed(original, form, 'speculative')) {
+    applySpeculatorVolume(template, form.speculative);
+  }
   applyResources(main, original, form);
   if (changed(original, form, 'gpus')) {
     workload.parallelism = workload.parallelism || {};
@@ -675,7 +697,7 @@ function applyLlm(spec: Json, original: DeployForm, form: DeployForm) {
     else delete spec.prefill;
   } else if (form.prefillDecode && spec.prefill) {
     if (changed(original, form, 'prefillReplicas')) spec.prefill.replicas = form.prefillReplicas;
-    applyLlmWorkload(spec.prefill, original, form);
+    applyLlmWorkload(spec.prefill, original, form, false);
   }
 }
 
@@ -754,6 +776,11 @@ const CHANGE_LABELS: Array<[FormKey[], string, (f: DeployForm) => string]> = [
   [['runtime'], 'Runtime', f => f.runtime],
   [['image'], 'Container image', f => f.image],
   [['extraArgs'], 'Extra arguments', f => f.extraArgs],
+  [
+    ['speculative'],
+    'Speculative decoding',
+    f => (f.mode === 'llm' ? describeSpeculative(f.speculative) : ''),
+  ],
   [['serviceAccountName'], 'Service account', f => f.serviceAccountName],
   [['gpus', 'gpuResource'], 'GPUs per replica', f => `${f.gpus} × ${f.gpuResource}`],
   [['cpu'], 'CPU', f => f.cpu],
@@ -793,6 +820,7 @@ export function restartsPods(original: DeployForm, form: DeployForm): boolean {
     'runtime',
     'image',
     'extraArgs',
+    'speculative',
     'serviceAccountName',
     'gpus',
     'gpuResource',

@@ -25,6 +25,14 @@ import {
   PRIORITY_CLASSES,
   priorityObjectives,
 } from '../../resources/priorityClasses';
+import {
+  applySpeculatorVolume,
+  needsModel,
+  NO_SPECULATIVE,
+  speculativeError,
+  SpeculativeSettings,
+  withSpeculativeArgs,
+} from '../../resources/speculative';
 import { KubeJson } from '../../resources/types';
 import { argValue, shellWords } from '../../utils/args';
 import { uriScheme } from '../../utils/modelInfo';
@@ -107,6 +115,12 @@ export interface DeployForm {
   runtime: string;
   image: string;
   extraArgs: string;
+  /** Speculative decoding of the decode pods (LLMInferenceService). */
+  speculative: SpeculativeSettings;
+  /** Why the picked helper model cannot be used, from the catalog; not stored. */
+  speculativeBlocked: string;
+  /** serving.kserve.io/nodegroup of a live service: the node group of its cached model. */
+  nodeGroup: string;
   serviceAccountName: string;
   // Resources
   gpuResource: string;
@@ -171,6 +185,9 @@ export function defaultForm(namespace: string): DeployForm {
     runtime: '',
     image: '',
     extraArgs: '',
+    speculative: NO_SPECULATIVE,
+    speculativeBlocked: '',
+    nodeGroup: '',
     serviceAccountName: '',
     gpuResource: 'nvidia.com/gpu',
     gpus: 1,
@@ -315,6 +332,10 @@ export function validateStep(step: StepId, form: DeployForm, original?: DeployFo
       e.gatewayName = 'Invalid gateway name.';
     }
     if (form.image && /\s/.test(form.image)) e.image = 'The image must not contain spaces.';
+    if (form.mode === 'llm') {
+      const error = speculativeError(form.speculative, form.speculativeBlocked);
+      if (error) e.speculative = error;
+    }
     if (form.mode === 'llm' && form.routing === 'scheduler')
       Object.assign(e, schedulerErrors(form));
   }
@@ -444,11 +465,18 @@ export function usesPreciseRouting(form: DeployForm): boolean {
   );
 }
 
-export function llmContainer(form: DeployForm) {
+/** The vLLM arguments of the decode pods: the extra arguments and speculative decoding. */
+export function decodeArgs(form: DeployForm): string {
+  return form.mode === 'llm'
+    ? withSpeculativeArgs(form.extraArgs, form.speculative)
+    : form.extraArgs;
+}
+
+/** The main container; the prefill pods (`decode` false) get no speculative decoding. */
+export function llmContainer(form: DeployForm, decode = true) {
+  const args = (decode ? decodeArgs(form) : form.extraArgs).trim();
   const env = [
-    ...(form.extraArgs.trim()
-      ? [{ name: 'VLLM_ADDITIONAL_ARGS', value: form.extraArgs.trim() }]
-      : []),
+    ...(args ? [{ name: 'VLLM_ADDITIONAL_ARGS', value: args }] : []),
     ...(usesPreciseRouting(form) ? PRECISE_ENV : []),
   ];
   return {
@@ -683,8 +711,18 @@ export function prefillSpec(form: DeployForm) {
   return {
     replicas: form.prefillReplicas,
     ...(form.gpus > 1 ? { parallelism: { tensor: form.gpus } } : {}),
-    template: { ...podExtras(form), containers: [llmContainer(form)] },
+    template: { ...podExtras(form), containers: [llmContainer(form, false)] },
   };
+}
+
+/** The decode template: pod settings, the main container and the helper model's volume. */
+export function decodeTemplate(form: DeployForm): Record<string, unknown> {
+  const template: Record<string, unknown> = {
+    ...podExtras(form),
+    containers: [llmContainer(form)],
+  };
+  if (needsModel(form.speculative.method)) applySpeculatorVolume(template, form.speculative);
+  return template;
 }
 
 export function buildLLMInferenceService(form: DeployForm, apiVersion: string): KubeJson {
@@ -696,7 +734,7 @@ export function buildLLMInferenceService(form: DeployForm, apiVersion: string): 
     ...(form.autoscale ? { scaling: llmScaling(form) } : { replicas: form.replicas }),
     ...(form.gpus > 1 ? { parallelism: { tensor: form.gpus } } : {}),
     ...(r ? { router: r } : {}),
-    template: { ...podExtras(form), containers: [llmContainer(form)] },
+    template: decodeTemplate(form),
   };
   if (form.prefillDecode) spec.prefill = prefillSpec(form);
   return {
