@@ -19,6 +19,7 @@ import { isServed } from '../../api/discovery';
 import { t } from '../../common/i18n';
 import { ChoiceCard } from '../../components/common/ChoiceCard';
 import { useCoreList, useResourceList } from '../../hooks/useLive';
+import { HYBRID_PLUGINS, isHybrid } from '../../resources/eppBuilder';
 import {
   configFlowControl,
   EXPERIMENTAL_FLAG,
@@ -35,6 +36,7 @@ import { versionAtLeast } from '../../resources/scheduler';
 import { KubeJson } from '../../resources/types';
 import { withArg } from '../../utils/args';
 import { DeployForm, MAX_NUM_SEQS, maxNumSeqs } from './deployModel';
+import { HybridFields } from './PluginSetFields';
 import { PriorityClasses } from './PriorityClasses';
 import { fieldError, StepProps } from './stepTypes';
 
@@ -50,6 +52,12 @@ const STRATEGIES: Array<{ id: SchedulerStrategy; title: string; text: string; ic
     title: 'Least busy server',
     text: 'Sends each request to the server with the fewest active requests, without prefix cache affinity. For short prompts, embeddings and speech or image models.',
     icon: 'mdi:scale-balance',
+  },
+  {
+    id: 'hybrid',
+    title: 'Prefix cache + load',
+    text: 'Weighs the requests waiting on each server against how much of the prompt it most likely has cached, judged by the prompts the scheduler sent it. The weights and thresholds can be set.',
+    icon: 'mdi:tune-variant',
   },
   {
     id: 'precise',
@@ -475,6 +483,8 @@ export function SchedulerPanel(props: StepProps) {
         extraArgs: withPreciseArgs(form.extraArgs, form.servedModelName, form.eppVersion),
         ...flow,
       });
+    } else if (id === 'hybrid' && !isHybrid(form.schedulerPlugins)) {
+      update({ schedulerStrategy: id, schedulerPlugins: HYBRID_PLUGINS, ...flow });
     } else {
       update({ schedulerStrategy: id, ...flow });
     }
@@ -589,6 +599,7 @@ export function SchedulerPanel(props: StepProps) {
               )}
             </Alert>
           )}
+          {form.schedulerStrategy === 'hybrid' && <HybridFields {...props} />}
           {form.schedulerStrategy === 'configMap' && <ConfigMapFields {...props} />}
           {form.schedulerStrategy === 'custom' && <CustomConfigField {...props} />}
 

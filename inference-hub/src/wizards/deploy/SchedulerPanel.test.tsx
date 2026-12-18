@@ -74,6 +74,33 @@ describe('SchedulerPanel', () => {
     expect(screen.getByText(/vLLM has to publish its KV cache events/)).toBeTruthy();
   });
 
+  it('sets the weights and thresholds of the prefix cache + load config', () => {
+    const onForm = vi.fn();
+    render(<Harness eppVersion="0.9.0" onForm={onForm} />);
+    fireEvent.click(card('Prefix cache + load'));
+    const threshold = screen.getByLabelText(
+      'Waiting requests for a score of 0'
+    ) as HTMLInputElement;
+    // Empty fields show the defaults of the plugins.
+    expect(threshold.placeholder).toBe('128');
+    fireEvent.change(threshold, { target: { value: '5' } });
+    fireEvent.change(screen.getByLabelText('Weight of waiting requests'), {
+      target: { value: '5' },
+    });
+    const last = onForm.mock.calls[onForm.mock.calls.length - 1][0] as DeployForm;
+    expect(last.schedulerStrategy).toBe('hybrid');
+    expect(last.schedulerPlugins.scorers[0]).toMatchObject({
+      type: 'load-aware-scorer',
+      weight: 5,
+      params: { threshold: 5 },
+    });
+    // The block size of prefix matching changed in llm-d router 1.0.
+    fireEvent.click(screen.getByText('Prefix matching'));
+    expect((screen.getByLabelText('Block size (tokens)') as HTMLInputElement).placeholder).toBe(
+      '16'
+    );
+  });
+
   it('disables the templates when the release is unknown', () => {
     render(<Harness />);
     expect(screen.getByText(/could not be read from the KServe scheduler preset/)).toBeTruthy();

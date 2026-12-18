@@ -64,6 +64,14 @@ All notable changes to the Inference Hub plugin are documented here. The format 
   mounted read-only at `/mnt/speculator/<name>` from the PVC KServe creates for the main model; the
   wizard blocks a helper model that is not cached, or not downloaded on any node, in the node group
   of the main model. Removing it deletes the argument, mount and volume together.
+- A "Prefix cache + load" scheduler strategy: `prefix-cache-scorer` and `load-aware-scorer` with a
+  max-score picker, as many teams write by hand. The weights, the waiting requests at which the
+  load score reaches 0 and the prefix matching settings (`approx-prefix-cache-producer`) can be
+  set; empty fields keep the defaults of the plugins for the llm-d router release (the block size,
+  for example, is 16 tokens before 1.0 and 64 after). Flow control can be switched on with it. The
+  edit form recognizes such a config with any weights and parameters, also one written by hand in
+  another order or with the old `inference.networking.x-k8s.io/v1alpha1` apiVersion; saving a
+  change writes it with the apiVersion of the release KServe deploys.
 - A catalog entry page shows where the weights lie: the directory ID KServe downloads them into, the
   path on the nodes of each node group and the `pvc://` URI of the model.
 

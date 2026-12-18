@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { HAND_WRITTEN } from '../../resources/eppBuilder.fixtures';
 import { GpuNode } from '../../resources/gpu';
 import { NO_SPECULATIVE } from '../../resources/speculative';
 import { KubeJson } from '../../resources/types';
@@ -375,6 +376,33 @@ describe('applyFormToEndpoint', () => {
     expect(pool.router.scheduler).toEqual({
       labels: { team: 'ml' },
       pool: { ref: { name: 'shared' } },
+    });
+  });
+
+  it('reads a prefix cache + load config written by hand and writes it for the release', () => {
+    const live = liveLlm();
+    (live.spec as any).router.scheduler = { config: { inline: HAND_WRITTEN } };
+    const { form } = formFromEndpoint(live, 'LLMInferenceService');
+    expect(form.schedulerStrategy).toBe('hybrid');
+    expect(form.schedulerPlugins.scorers.map(s => s.weight)).toEqual([2, 5]);
+    // Nothing changed: the config stays as it was written.
+    expect(applyFormToEndpoint(live, form, form)).toEqual(writableCopy(live));
+
+    const plugins = {
+      ...form.schedulerPlugins,
+      scorers: form.schedulerPlugins.scorers.map(s => ({ ...s, weight: 1 })),
+    };
+    const inline = (edited(live, { eppVersion: '0.9.0', schedulerPlugins: plugins }).spec as any)
+      .router.scheduler.config.inline;
+    expect(inline.apiVersion).toBe('llm-d.ai/v1alpha1');
+    expect(inline.schedulingProfiles[0].plugins).toEqual([
+      { pluginRef: 'prefix-cache-scorer', weight: 1 },
+      { pluginRef: 'load-aware-scorer', weight: 1 },
+      { pluginRef: 'max-score-picker' },
+    ]);
+    expect(inline.plugins).toContainEqual({
+      type: 'load-aware-scorer',
+      parameters: { threshold: 5 },
     });
   });
 

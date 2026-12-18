@@ -13,6 +13,7 @@
  */
 import * as yaml from 'js-yaml';
 import { parseArgEntries, serializeArgs } from '../utils/args';
+import { isHybrid, parsePluginSet, PluginSet, pluginSetBody, sortedConfig } from './eppBuilder';
 import { objectiveHeader, PRIORITY_CLASSES } from './priorityClasses';
 import { parseVersion, versionAtLeast } from './scheduler';
 
@@ -24,15 +25,22 @@ type Json = Record<string, any>;
  * - load: the least busy server, without prefix cache affinity;
  * - precise: the server that holds the longest cached prefix of the prompt, from the KV events
  *   vLLM publishes;
+ * - hybrid: prefix cache and waiting requests, with weights and thresholds set in the form;
  * - configMap: an EndpointPickerConfig kept in a ConfigMap;
  * - custom: an EndpointPickerConfig typed in the wizard.
  */
-export type SchedulerStrategy = 'default' | 'load' | 'precise' | 'configMap' | 'custom';
+export type SchedulerStrategy = 'default' | 'load' | 'hybrid' | 'precise' | 'configMap' | 'custom';
+
+/** The strategies whose config the wizard writes. */
+export function writesConfig(strategy: SchedulerStrategy): boolean {
+  return strategy === 'load' || strategy === 'hybrid' || strategy === 'precise';
+}
 
 /** Short names of the strategies, for summaries. */
 export const STRATEGY_LABELS: Record<SchedulerStrategy, string> = {
   default: 'KServe default',
   load: 'Least busy server',
+  hybrid: 'Prefix cache + load',
   precise: 'Precise prefix cache',
   configMap: 'Config from a ConfigMap',
   custom: 'Custom config',
@@ -322,7 +330,8 @@ function readFlowControl(config: Json): FlowControlSettings | undefined {
 export function strategyConfig(
   strategy: SchedulerStrategy,
   eppVersion?: string,
-  flow?: FlowControlSettings
+  flow?: FlowControlSettings,
+  plugins?: PluginSet
 ): Json | undefined {
   if (!parseVersion(eppVersion)) return undefined;
   const config =
@@ -330,8 +339,14 @@ export function strategyConfig(
       ? loadConfig(eppVersion!)
       : strategy === 'precise'
       ? preciseConfig(eppVersion!)
+      : strategy === 'hybrid' && plugins
+      ? { apiVersion: eppApiVersion(eppVersion), kind: EPP_KIND, ...pluginSetBody(plugins) }
       : undefined;
-  if (!config || !flow) return config;
+  return config && flow ? withFlowControl(config, eppVersion, flow) : config;
+}
+
+/** A config with flow control turned on and set up. */
+function withFlowControl(config: Json, eppVersion: string | undefined, flow: FlowControlSettings) {
   const { apiVersion, kind, plugins, ...rest } = config;
   return {
     apiVersion,
@@ -372,7 +387,7 @@ export function strategyConfig(
 export function flowControlAvailability(
   strategy: SchedulerStrategy
 ): { ok: true } | { ok: false; reason: string } {
-  if (strategy === 'load' || strategy === 'precise') return { ok: true };
+  if (writesConfig(strategy)) return { ok: true };
   if (strategy === 'custom') {
     return { ok: false, reason: 'Add featureGates: [flowControl] to the config above.' };
   }
@@ -382,7 +397,7 @@ export function flowControlAvailability(
   return {
     ok: false,
     reason:
-      "KServe's default config does not turn it on; pick Least busy server or Precise prefix cache.",
+      "KServe's default config does not turn it on; pick a strategy whose config the wizard writes.",
   };
 }
 
@@ -424,6 +439,8 @@ export function recognizeStrategy(config: Json | undefined): {
   flowControl?: boolean;
   /** Its settings, for a config the wizard wrote. */
   flow?: FlowControlSettings;
+  /** The plugins of a config built from them. */
+  plugins?: PluginSet;
 } {
   if (config?.ref?.name) {
     return {
@@ -444,11 +461,60 @@ export function recognizeStrategy(config: Json | undefined): {
       }
     }
   }
+  const plugins = readPluginSet(inline, flow);
+  if (plugins && isHybrid(plugins)) {
+    return flow
+      ? { strategy: 'hybrid', flowControl: true, flow, plugins }
+      : { strategy: 'hybrid', flowControl: false, plugins };
+  }
   return {
     strategy: 'custom',
     yaml: yaml.dump(inline, { noRefs: true, lineWidth: -1 }),
     flowControl: configFlowControl(inline),
   };
+}
+
+/** Plugins of the flow control the wizard writes. */
+const FLOW_CONTROL_PLUGINS = new Set([
+  FAIRNESS_POLICY,
+  AGENT_IDENTITY,
+  CONCURRENCY_DETECTOR,
+  UTILIZATION_DETECTOR,
+]);
+
+const API_VERSIONS = ['llm-d.ai/v1', 'llm-d.ai/v1alpha1', 'inference.networking.x-k8s.io/v1alpha1'];
+
+/**
+ * The plugins of a config the form can build again: written back with the flow control settings,
+ * it must give the same config, apart from the order of the plugins and the apiVersion (written
+ * for the release when the form saves it).
+ */
+function readPluginSet(inline: Json, flow?: FlowControlSettings): PluginSet | undefined {
+  const keys = [
+    'apiVersion',
+    'kind',
+    'plugins',
+    'schedulingProfiles',
+    'featureGates',
+    'flowControl',
+  ];
+  if (
+    inline.kind !== EPP_KIND ||
+    !API_VERSIONS.includes(inline.apiVersion) ||
+    Object.keys(inline).some(k => !keys.includes(k))
+  ) {
+    return undefined;
+  }
+  const plugins = parsePluginSet(inline, flow ? FLOW_CONTROL_PLUGINS : new Set());
+  if (!plugins) return undefined;
+  const text = canonical(sortedConfig(inline));
+  const body = { apiVersion: inline.apiVersion, kind: EPP_KIND, ...pluginSetBody(plugins) };
+  // The agent-identity header of flow control depends on the release.
+  for (const version of [...TEMPLATE_RELEASES, '1.1.0']) {
+    const built = flow ? withFlowControl(body, version, flow) : body;
+    if (text === canonical(sortedConfig(built))) return plugins;
+  }
+  return undefined;
 }
 
 /** Plugins removed from (or renamed in) the llm-d router, with the release that dropped them. */
@@ -514,11 +580,7 @@ export function lintEppConfig(text: string, eppVersion?: string): EppLint {
   const cfg = value as Json;
   if (cfg.kind !== EPP_KIND) errors.push(`kind must be ${EPP_KIND}.`);
   const apiVersion = String(cfg.apiVersion || '');
-  if (
-    !['llm-d.ai/v1', 'llm-d.ai/v1alpha1', 'inference.networking.x-k8s.io/v1alpha1'].includes(
-      apiVersion
-    )
-  ) {
+  if (!API_VERSIONS.includes(apiVersion)) {
     errors.push(
       'apiVersion must be llm-d.ai/v1, llm-d.ai/v1alpha1 or inference.networking.x-k8s.io/v1alpha1.'
     );

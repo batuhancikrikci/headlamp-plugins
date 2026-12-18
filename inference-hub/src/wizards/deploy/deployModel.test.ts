@@ -1,3 +1,11 @@
+import {
+  builtPlugin,
+  HYBRID_PLUGINS,
+  LOAD_AWARE_SCORER,
+  PluginSet,
+  pluginSetBody,
+  PREFIX_SCORER,
+} from '../../resources/eppBuilder';
 import { NO_SPECULATIVE } from '../../resources/speculative';
 import {
   buildObjects,
@@ -207,6 +215,44 @@ describe('LLMInferenceService generation', () => {
     const [llm] = buildObjects(form({ schedulerStrategy: 'precise', eppVersion: '0.10.0' }), V);
     const env = (llm.spec as Record<string, any>).template.containers[0].env;
     expect(env.map((e: { name: string }) => e.name)).toEqual(['POD_IP', 'PYTHONHASHSEED']);
+  });
+
+  it('writes the prefix cache + load config with the weights and thresholds set', () => {
+    const scheduler = (patch: Partial<DeployForm>) =>
+      (buildObjects(form({ schedulerStrategy: 'hybrid', ...patch }), V)[0].spec as any).router
+        .scheduler;
+    const plain = scheduler({ eppVersion: '0.9.0' }).config.inline;
+    expect(plain).toEqual({
+      apiVersion: 'llm-d.ai/v1alpha1',
+      kind: 'EndpointPickerConfig',
+      ...pluginSetBody(HYBRID_PLUGINS),
+    });
+    const tuned: PluginSet = {
+      ...HYBRID_PLUGINS,
+      scorers: [
+        { ...builtPlugin(LOAD_AWARE_SCORER, 5), params: { threshold: 5 } },
+        builtPlugin(PREFIX_SCORER, 2),
+      ],
+    };
+    const inline = scheduler({ eppVersion: '1.0.0', schedulerPlugins: tuned, flowControl: true })
+      .config.inline;
+    expect(inline.apiVersion).toBe('llm-d.ai/v1');
+    expect(inline.featureGates).toEqual(['flowControl']);
+    expect(inline.schedulingProfiles[0].plugins[0]).toEqual({
+      pluginRef: 'load-aware-scorer',
+      weight: 5,
+    });
+
+    const bad = { ...tuned, scorers: [{ ...tuned.scorers[0], weight: -1 }, tuned.scorers[1]] };
+    expect(
+      validateStep(
+        'serving',
+        form({ schedulerStrategy: 'hybrid', eppVersion: '0.9.0', schedulerPlugins: bad })
+      )
+    ).toEqual({ schedulerPlugins: 'The weight of Waiting requests must be a number above 0.' });
+    expect(
+      validateStep('serving', form({ schedulerStrategy: 'hybrid', eppVersion: '0.9.0' }))
+    ).toEqual({});
   });
 
   it('writes flow control into the template configs only', () => {

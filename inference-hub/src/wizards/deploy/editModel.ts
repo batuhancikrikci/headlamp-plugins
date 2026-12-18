@@ -8,12 +8,14 @@
  * form writes back the same object.
  */
 import { ContainerSpec, EndpointKind, STOP_ANNOTATION } from '../../resources/endpoint';
+import { HYBRID_PLUGINS } from '../../resources/eppBuilder';
 import {
   allowsExperimental,
   EXPERIMENTAL_FLAG,
   experimentalPlugins,
   PRECISE_ENV,
   recognizeStrategy,
+  writesConfig,
 } from '../../resources/eppConfig';
 import {
   applySpeculatorVolume,
@@ -214,14 +216,13 @@ function schedulerFields(scheduler: Json): Partial<DeployForm> {
     schedulerConfigMap: recognized.configMap?.name || '',
     schedulerConfigKey: recognized.configMap?.key || '',
     schedulerConfigYaml: recognized.yaml || '',
+    schedulerPlugins: recognized.plugins || HYBRID_PLUGINS,
     schedulerReplicas: scheduler.replicas ?? 0,
     schedulerPool: scheduler.pool?.ref?.name || '',
     schedulerCpu: main?.resources?.requests?.cpu || '',
     schedulerMemory: main?.resources?.requests?.memory || '',
     // The switch only covers the configs the wizard writes; others keep their own featureGates.
-    flowControl:
-      (recognized.strategy === 'load' || recognized.strategy === 'precise') &&
-      !!recognized.flowControl,
+    flowControl: writesConfig(recognized.strategy) && !!recognized.flowControl,
     ...(recognized.flow
       ? {
           queueTtl: recognized.flow.ttl,
@@ -339,6 +340,7 @@ function applyScheduler(scheduler: Json, original: DeployForm, form: DeployForm)
       'schedulerConfigMap',
       'schedulerConfigKey',
       'schedulerConfigYaml',
+      'schedulerPlugins',
       'flowControl',
       'queueTtl',
       'queueLimits',

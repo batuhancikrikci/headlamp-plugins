@@ -2,6 +2,8 @@
  * Deploy Model wizard: form state, validation and generation of the Kubernetes objects.
  * Everything here is pure so it can be unit tested.
  */
+import * as yaml from 'js-yaml';
+import { HYBRID_PLUGINS, PluginSet, pluginSetError } from '../../resources/eppBuilder';
 import {
   DEFAULT_FLOW_CONTROL,
   EXPERIMENTAL_FLAG,
@@ -13,6 +15,7 @@ import {
   SchedulerStrategy,
   STRATEGY_LABELS,
   strategyConfig,
+  writesConfig,
 } from '../../resources/eppConfig';
 import { ScalingActuator } from '../../resources/kserveFeatures';
 import {
@@ -77,6 +80,8 @@ export interface DeployForm {
   schedulerConfigKey: string;
   /** EndpointPickerConfig typed in the wizard (custom strategy). */
   schedulerConfigYaml: string;
+  /** Scorers, picker and their settings (hybrid strategy). */
+  schedulerPlugins: PluginSet;
   /** Scheduler (endpoint picker) replicas; 0 leaves KServe's default. */
   schedulerReplicas: number;
   /** Existing InferencePool to use instead of the one KServe creates with its scheduler. */
@@ -164,6 +169,7 @@ export function defaultForm(namespace: string): DeployForm {
     schedulerConfigMap: '',
     schedulerConfigKey: '',
     schedulerConfigYaml: '',
+    schedulerPlugins: HYBRID_PLUGINS,
     schedulerReplicas: 0,
     schedulerPool: '',
     schedulerCpu: '',
@@ -212,6 +218,7 @@ export const SCHEDULER_KEYS = [
   'schedulerConfigMap',
   'schedulerConfigKey',
   'schedulerConfigYaml',
+  'schedulerPlugins',
   'schedulerReplicas',
   'schedulerPool',
   'schedulerCpu',
@@ -392,14 +399,25 @@ function schedulerErrors(form: DeployForm): Errors {
     const lint = lintEppConfig(form.schedulerConfigYaml, form.eppVersion);
     if (lint.errors.length) e.schedulerConfigYaml = lint.errors[0];
   }
-  if (form.schedulerStrategy === 'load' || form.schedulerStrategy === 'precise') {
+  if (writesConfig(form.schedulerStrategy)) {
+    const config = strategyConfig(
+      form.schedulerStrategy,
+      form.eppVersion,
+      undefined,
+      form.schedulerPlugins
+    );
     if (form.prefillDecode) {
       e.schedulerStrategy =
         'This strategy has no prefill and decode profiles; pick another one for the split.';
-    } else if (!strategyConfig(form.schedulerStrategy, form.eppVersion)) {
+    } else if (!config) {
       e.schedulerStrategy = 'The llm-d router version is unknown; pick another strategy.';
       // Switching flow control writes the config again, which needs the release.
       e.flowControl = 'The llm-d router version is unknown, so the config cannot be written.';
+    } else if (form.schedulerStrategy === 'hybrid') {
+      const error =
+        pluginSetError(form.schedulerPlugins, form.eppVersion) ||
+        lintEppConfig(yaml.dump(config), form.eppVersion).errors[0];
+      if (error) e.schedulerPlugins = error;
     }
   }
   if (usesFlowControl(form)) {
@@ -517,8 +535,14 @@ export function maxNumSeqs(form: DeployForm): number {
 export function schedulerConfigFor(form: DeployForm): Record<string, unknown> | undefined {
   switch (form.schedulerStrategy) {
     case 'load':
+    case 'hybrid':
     case 'precise': {
-      const inline = strategyConfig(form.schedulerStrategy, form.eppVersion, flowControlOf(form));
+      const inline = strategyConfig(
+        form.schedulerStrategy,
+        form.eppVersion,
+        flowControlOf(form),
+        form.schedulerPlugins
+      );
       return inline ? { inline } : undefined;
     }
     case 'configMap':
@@ -628,11 +652,7 @@ export function describeAutoscaler(form: DeployForm): string {
 
 /** The config the scheduler gets from the form turns flow control on. */
 export function usesFlowControl(form: DeployForm): boolean {
-  return (
-    form.flowControl &&
-    !form.schedulerPool &&
-    (form.schedulerStrategy === 'load' || form.schedulerStrategy === 'precise')
-  );
+  return form.flowControl && !form.schedulerPool && writesConfig(form.schedulerStrategy);
 }
 
 /** The changes that make flow control queue at a number of requests per server. */

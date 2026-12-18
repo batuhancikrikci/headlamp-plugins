@@ -1,4 +1,5 @@
 import { argWarnings, parseArgEntries } from '../utils/args';
+import { HAND_WRITTEN } from './eppBuilder.fixtures';
 import {
   configFlowControl,
   DEFAULT_FLOW_CONTROL,
@@ -83,6 +84,38 @@ describe('recognizeStrategy', () => {
     const custom = recognizeStrategy({ inline: { kind: 'EndpointPickerConfig', plugins: [] } });
     expect(custom.strategy).toBe('custom');
     expect(custom.yaml).toContain('kind: EndpointPickerConfig');
+  });
+
+  it('recognizes a prefix cache + load config with any weights, also written by hand', () => {
+    const hand = recognizeStrategy({ inline: HAND_WRITTEN });
+    expect(hand).toMatchObject({ strategy: 'hybrid', flowControl: false });
+    expect(hand.plugins?.scorers.map(s => [s.type, s.weight, s.params])).toEqual([
+      ['prefix-cache-scorer', 2, {}],
+      ['load-aware-scorer', 5, { threshold: 5 }],
+    ]);
+    const flow = { ...DEFAULT_FLOW_CONTROL, queueDepth: 1, teamFromClass: true };
+    for (const v of ['0.9.0', '1.0.0', '1.1.0']) {
+      const written = strategyConfig('hybrid', v, flow, hand.plugins);
+      expect(written?.apiVersion).toBe(v === '0.9.0' ? 'llm-d.ai/v1alpha1' : 'llm-d.ai/v1');
+      expect(recognizeStrategy({ inline: written })).toMatchObject({
+        strategy: 'hybrid',
+        flowControl: true,
+        flow,
+        plugins: hand.plugins,
+      });
+    }
+    // Another scorer makes it a config the form does not build.
+    const more = {
+      ...HAND_WRITTEN,
+      plugins: [...HAND_WRITTEN.plugins, { type: 'queue-scorer' }],
+      schedulingProfiles: [
+        {
+          name: 'default',
+          plugins: [...HAND_WRITTEN.schedulingProfiles[0].plugins, { pluginRef: 'queue-scorer' }],
+        },
+      ],
+    };
+    expect(recognizeStrategy({ inline: more }).strategy).toBe('custom');
   });
 });
 
