@@ -1,10 +1,10 @@
 # Artifact Hub metadata of the Monitoring plugin. The release workflow updates version, createdAt,
 # archive-url and archive-checksum when a tag named monitoring-v<version> is pushed.
-version: 0.5.1
+version: 0.5.2
 name: monitoring
 displayName: Monitoring
-createdAt: "2026-12-07T21:45:22Z"
-digest: "e54e510914de8b447965dd2c48eaf6f2a2ad4456b65aec935d2e99160591e6b2"
+createdAt: "2026-12-18T15:31:16Z"
+digest: "5eb5cf20cd25e42abee40ffd18405915b73b028d98c1c089aca70d2164f1ee0b"
 description: 'Headlamp plugin for managing kube-prometheus-stack (Prometheus Operator) resources'
 logoPath: docs/logo.png
 license: Apache-2.0
@@ -37,7 +37,7 @@ install: |
   ## Headlamp desktop
 
   Open the plugin catalog in Headlamp, search for "Monitoring" and install it. Alternatively,
-  download `monitoring-0.5.1.tar.gz` from the GitHub release and extract it into the Headlamp plugins
+  download `monitoring-0.5.2.tar.gz` from the GitHub release and extract it into the Headlamp plugins
   directory (for example `~/.config/Headlamp/plugins/` on Linux), then reload Headlamp.
 
   ## Headlamp in-cluster
@@ -51,17 +51,13 @@ install: |
       plugins:
         - name: monitoring
           source: https://artifacthub.io/packages/headlamp/batuhancikrikci-headlamp-plugins/monitoring
-          version: 0.5.1
+          version: 0.5.2
   ```
 changes:
   - kind: fixed
-    description: "The resource cards of the overview look like the stat cards of the other plugins (name, count and state, icon on the right) and show a highlighted border on hover instead of a grey overlay. The integration cards of the AlertmanagerConfig form show a highlighted border and background on hover instead of a grey overlay."
-  - kind: fixed
-    description: "The cards of the overview have 12px corners in every theme, instead of following the theme's corner radius."
-  - kind: fixed
-    description: "The field cards of the CRD documentation show their border on hover again when a theme plugin that restyles outlined cards (such as Headlamp Plus) is installed."
+    description: "The Creator and Comment fields of the silence dialog line up: Comment started two lines high next to the one-line Creator field. It now starts one line high and grows up to four lines as the comment gets longer."
 annotations:
-  headlamp/plugin/archive-url: https://github.com/batuhancikrikci/headlamp-plugins/releases/download/monitoring-v0.5.1/monitoring-0.5.1.tar.gz
-  headlamp/plugin/archive-checksum: sha256:2e9b91f59d4d600f0b72ad3be5170fab43a9b7a601995486c2e7d8a703f83063
+  headlamp/plugin/archive-url: https://github.com/batuhancikrikci/headlamp-plugins/releases/download/monitoring-v0.5.2/monitoring-0.5.2.tar.gz
+  headlamp/plugin/archive-checksum: sha256:4e8b5724872a5a7631fe9247012332b6e377cf052b54a413539e6d4063f5dcc9
   headlamp/plugin/version-compat: '>=0.45.0'
   headlamp/plugin/distro-compat: in-cluster,web,desktop
