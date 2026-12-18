@@ -201,6 +201,20 @@ describe('argWarnings', () => {
     expect(env[5]).toMatch(/quote is not closed/);
     expect(argWarnings(entries, 'args').slice(3)).toEqual(['', '', '']);
   });
+
+  it('leaves KServe templates in double quotes alone, but not other backticks', () => {
+    const [template, backtick] = parseArgEntries(
+      '--kv-events-config "{\\"endpoint\\":\\"tcp://{{ ChildName .ObjectMeta.Name `-epp-service` }}:5557\\"}" ' +
+        '--x "`date`"'
+    );
+    expect(template.words[1]).toBe(
+      '{"endpoint":"tcp://{{ ChildName .ObjectMeta.Name `-epp-service` }}:5557"}'
+    );
+    expect(argWarnings([template, backtick], 'env')).toEqual([
+      '',
+      expect.stringMatching(/braces are not quoted/),
+    ]);
+  });
 });
 
 describe('argValue and withArg', () => {

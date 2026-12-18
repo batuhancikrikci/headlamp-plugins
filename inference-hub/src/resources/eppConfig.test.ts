@@ -1,3 +1,4 @@
+import { argWarnings, parseArgEntries } from '../utils/args';
 import {
   configFlowControl,
   DEFAULT_FLOW_CONTROL,
@@ -222,9 +223,10 @@ describe('withPreciseArgs', () => {
   });
 
   it('sends the events to the scheduler on 0.9', () => {
-    expect(withPreciseArgs('', 'm', '0.9.0')).toContain(
-      'tcp://{{ ChildName .ObjectMeta.Name `-epp-service` }}:5557'
-    );
+    const args = withPreciseArgs('', 'm', '0.9.0');
+    expect(args).toContain('tcp://{{ ChildName .ObjectMeta.Name `-epp-service` }}:5557');
+    // KServe fills in the template before the shell reads it: nothing to warn about.
+    expect(argWarnings(parseArgEntries(args), 'env')).toEqual(['', '', '']);
   });
 });
 

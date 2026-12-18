@@ -71,6 +71,12 @@ function shellTokens(text: string): Token[] {
             closed = true;
             i++;
             break;
+          } else if (text.startsWith('{{', i) && text.indexOf('}}', i + 2) > 0) {
+            // A KServe template such as {{ ChildName .ObjectMeta.Name `-epp-service` }}: KServe
+            // puts the value in before the pod starts, so its backticks never reach the shell.
+            const close = text.indexOf('}}', i + 2) + 2;
+            word += text.slice(i, close);
+            i = close;
           } else {
             if (text[i] === '`') unquoted = true;
             word += text[i++];

@@ -86,6 +86,10 @@ All notable changes to the Inference Hub plugin are documented here. The format 
   and later releases ignore. The edit form says when an endpoint's scaling has no backend.
 - The Inference Gateway page links `llm-d.ai/v1` InferenceObjectives to their pools (`poolRefs`
   and `poolSelector`), and its "Add objective" template writes `poolRefs` for that version.
+- The vLLM argument editor no longer warns about unquoted characters in the `--kv-events-config`
+  that precise prefix cache routing writes for llm-d router 0.9: its backticks belong to a KServe
+  template (`{{ ChildName … }}`) that KServe fills in before the shell starts vLLM. Quoting the
+  value as the warning suggested would have kept `${POD_IP}` from being filled in.
 
 ## [0.7.1] — 2026-12-07
 
