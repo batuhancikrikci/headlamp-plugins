@@ -9,6 +9,7 @@ import {
   EXPERIMENTAL_FLAG,
   experimentalPlugins,
   flowControlAvailability,
+  flowControlPluginNames,
   FlowControlSettings,
   lintEppConfig,
   PRECISE_ENV,
@@ -80,7 +81,7 @@ export interface DeployForm {
   schedulerConfigKey: string;
   /** EndpointPickerConfig typed in the wizard (custom strategy). */
   schedulerConfigYaml: string;
-  /** Scorers, picker and their settings (hybrid strategy). */
+  /** Scorers, picker and their settings (hybrid and builder strategies). */
   schedulerPlugins: PluginSet;
   /** Scheduler (endpoint picker) replicas; 0 leaves KServe's default. */
   schedulerReplicas: number;
@@ -413,10 +414,16 @@ function schedulerErrors(form: DeployForm): Errors {
       e.schedulerStrategy = 'The llm-d router version is unknown; pick another strategy.';
       // Switching flow control writes the config again, which needs the release.
       e.flowControl = 'The llm-d router version is unknown, so the config cannot be written.';
-    } else if (form.schedulerStrategy === 'hybrid') {
+    } else if (form.schedulerStrategy === 'hybrid' || form.schedulerStrategy === 'builder') {
+      const flow = flowControlOf(form);
       const error =
-        pluginSetError(form.schedulerPlugins, form.eppVersion) ||
-        lintEppConfig(yaml.dump(config), form.eppVersion).errors[0];
+        pluginSetError(form.schedulerPlugins, form.eppVersion, flowControlPluginNames(flow)) ||
+        lintEppConfig(
+          yaml.dump(
+            strategyConfig(form.schedulerStrategy, form.eppVersion, flow, form.schedulerPlugins)
+          ),
+          form.eppVersion
+        ).errors[0];
       if (error) e.schedulerPlugins = error;
     }
   }
@@ -536,7 +543,8 @@ export function schedulerConfigFor(form: DeployForm): Record<string, unknown> | 
   switch (form.schedulerStrategy) {
     case 'load':
     case 'hybrid':
-    case 'precise': {
+    case 'precise':
+    case 'builder': {
       const inline = strategyConfig(
         form.schedulerStrategy,
         form.eppVersion,

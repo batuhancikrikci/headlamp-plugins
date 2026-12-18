@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HAND_WRITTEN } from '../../resources/eppBuilder.fixtures';
+import { BUILT, HAND_WRITTEN } from '../../resources/eppBuilder.fixtures';
 import { GpuNode } from '../../resources/gpu';
 import { NO_SPECULATIVE } from '../../resources/speculative';
 import { KubeJson } from '../../resources/types';
@@ -404,6 +404,28 @@ describe('applyFormToEndpoint', () => {
       type: 'load-aware-scorer',
       parameters: { threshold: 5 },
     });
+  });
+
+  it('reads a config of other plugins into the builder and saves it for the release', () => {
+    const live = liveLlm();
+    const old = { ...BUILT, apiVersion: 'inference.networking.x-k8s.io/v1alpha1' };
+    (live.spec as any).router.scheduler = { config: { inline: old } };
+    const { form } = formFromEndpoint(live, 'LLMInferenceService');
+    expect(form.schedulerStrategy).toBe('builder');
+    expect(applyFormToEndpoint(live, form, form)).toEqual(writableCopy(live));
+
+    const plugins = {
+      ...form.schedulerPlugins,
+      scorers: form.schedulerPlugins.scorers.map(s => ({ ...s, weight: 1 })),
+    };
+    const scheduler = (edited(live, { eppVersion: '1.1.0', schedulerPlugins: plugins }).spec as any)
+      .router.scheduler;
+    expect(scheduler.config.inline.apiVersion).toBe('llm-d.ai/v1');
+    expect(scheduler.config.inline.plugins).toContainEqual(
+      old.plugins.find(p => p.type === 'prefix-cache-affinity-filter')
+    );
+    // session-affinity-scorer is experimental in llm-d router 1.1.
+    expect(scheduler.template.containers[0].args).toEqual(['--allow-experimental-plugins']);
   });
 
   it('reads and switches flow control of a template config', () => {

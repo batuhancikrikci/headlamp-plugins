@@ -101,6 +101,55 @@ describe('SchedulerPanel', () => {
     );
   });
 
+  it('builds a config from plugins and hands it on as YAML', () => {
+    const onForm = vi.fn();
+    const last = () => onForm.mock.calls[onForm.mock.calls.length - 1][0] as DeployForm;
+    render(<Harness eppVersion="1.1.0" onForm={onForm} />);
+    fireEvent.click(card('Prefix cache + load'));
+    fireEvent.change(screen.getByLabelText('Weight of the prefix cache'), {
+      target: { value: '3' },
+    });
+    // The builder starts from the plugins set so far.
+    fireEvent.click(screen.getByText('Customize in the builder'));
+    expect(last().schedulerStrategy).toBe('builder');
+    expect(last().schedulerPlugins.scorers[1]).toMatchObject({
+      type: 'prefix-cache-scorer',
+      weight: 3,
+    });
+
+    fireEvent.mouseDown(screen.getByLabelText('Add a scorer'));
+    fireEvent.click(screen.getByRole('option', { name: /Same server for a session/ }));
+    expect(last().schedulerPlugins.scorers.map(s => s.type)).toEqual([
+      'load-aware-scorer',
+      'prefix-cache-scorer',
+      'session-affinity-scorer',
+    ]);
+    // Experimental from llm-d router 0.10 on.
+    expect(
+      screen.getByText(/session-affinity-scorer: experimental in llm-d router 1.1.0/)
+    ).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Remove Waiting requests'));
+    expect(last().schedulerPlugins.scorers.map(s => s.type)).toEqual([
+      'prefix-cache-scorer',
+      'session-affinity-scorer',
+    ]);
+
+    fireEvent.mouseDown(screen.getByLabelText('Picker'));
+    fireEvent.click(screen.getByRole('option', { name: 'Random, weighted by score' }));
+    fireEvent.change(screen.getByLabelText('Temperature'), { target: { value: '0.5' } });
+    expect(last().schedulerPlugins.picker).toMatchObject({
+      type: 'weighted-random-picker',
+      params: { temperature: 0.5 },
+    });
+
+    fireEvent.click(screen.getByText('Edit as YAML'));
+    expect(last().schedulerStrategy).toBe('custom');
+    expect(last().schedulerConfigYaml).toContain('type: weighted-random-picker');
+    expect(last().schedulerConfigYaml).toContain(
+      'pluginRef: prefix-cache-scorer\n        weight: 3'
+    );
+  });
+
   it('disables the templates when the release is unknown', () => {
     render(<Harness />);
     expect(screen.getByText(/could not be read from the KServe scheduler preset/)).toBeTruthy();

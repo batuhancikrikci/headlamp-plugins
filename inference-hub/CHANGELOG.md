@@ -72,6 +72,18 @@ All notable changes to the Inference Hub plugin are documented here. The format 
   edit form recognizes such a config with any weights and parameters, also one written by hand in
   another order or with the old `inference.networking.x-k8s.io/v1alpha1` apiVersion; saving a
   change writes it with the apiVersion of the release KServe deploys.
+- A "Build from plugins" scheduler strategy: scorers picked from a list with their weights and
+  typed parameters (queue, KV cache, active requests, running requests, tokens in flight, prefix
+  cache, waiting requests, cold prompt spreading, LoRA adapter, context length range and session
+  affinity), a picker (highest score, weighted random or random), the prefix matching settings when
+  a scorer reads them, and other plugins such as filters with their parameters as YAML. Parameters
+  without a field can be added as YAML to any plugin. It starts from prefix cache + load, the least
+  busy server or nothing; "Show the config" and the lint warnings follow every change, and "Edit as
+  YAML" hands the config to the custom config. Fields of a parameter another release does not read
+  are refused. The edit form reads any config of one `default` profile and a
+  `single-profile-handler` into the builder; others stay custom configs. `session-affinity-scorer`
+  counts as experimental from llm-d router 0.10 on, so the scheduler is started with
+  `--allow-experimental-plugins` for it.
 - A catalog entry page shows where the weights lie: the directory ID KServe downloads them into, the
   path on the nodes of each node group and the `pvc://` URI of the model.
 

@@ -1,5 +1,5 @@
 import { argWarnings, parseArgEntries } from '../utils/args';
-import { HAND_WRITTEN } from './eppBuilder.fixtures';
+import { BUILT, HAND_WRITTEN } from './eppBuilder.fixtures';
 import {
   configFlowControl,
   DEFAULT_FLOW_CONTROL,
@@ -104,7 +104,7 @@ describe('recognizeStrategy', () => {
         plugins: hand.plugins,
       });
     }
-    // Another scorer makes it a config the form does not build.
+    // Another scorer makes it a config of the builder.
     const more = {
       ...HAND_WRITTEN,
       plugins: [...HAND_WRITTEN.plugins, { type: 'queue-scorer' }],
@@ -115,7 +115,52 @@ describe('recognizeStrategy', () => {
         },
       ],
     };
-    expect(recognizeStrategy({ inline: more }).strategy).toBe('custom');
+    expect(recognizeStrategy({ inline: more }).strategy).toBe('builder');
+  });
+
+  it('reads other configs of one profile into the builder, the rest stays custom', () => {
+    const built = recognizeStrategy({ inline: BUILT });
+    expect(built.strategy).toBe('builder');
+    const set = built.plugins!;
+    expect(set.scorers.map(s => [s.type, s.name, s.weight])).toEqual([
+      ['session-affinity-scorer', undefined, 10],
+      ['queue-scorer', 'queue', 2],
+    ]);
+    // Parameters without a field stay as YAML.
+    expect(set.scorers[0].extra).toContain('header: x-chat');
+    expect(set.picker).toMatchObject({
+      type: 'weighted-random-picker',
+      params: { maxNumOfEndpoints: 2, temperature: 0.5 },
+    });
+    expect(set.producer.extra).toContain('maxPrefixBlocksToMatch: 256');
+    expect(set.others).toEqual([
+      {
+        type: 'prefix-cache-affinity-filter',
+        params: {},
+        extra: 'affinityThreshold: 0.5\n',
+        inProfile: true,
+      },
+    ]);
+    // Written again, with flow control, it is read back the same.
+    for (const v of ['0.10.0', '1.1.0']) {
+      const written = strategyConfig('builder', v, DEFAULT_FLOW_CONTROL, set);
+      expect(lintEppConfig(JSON.stringify(written), v).errors).toEqual([]);
+      expect(recognizeStrategy({ inline: written })).toMatchObject({
+        strategy: 'builder',
+        flowControl: true,
+        plugins: set,
+      });
+    }
+    expect(experimentalPlugins(BUILT, '1.1.0')).toEqual(['session-affinity-scorer']);
+    expect(experimentalPlugins(BUILT, '0.9.0')).toEqual([]);
+
+    const twoProfiles = {
+      ...BUILT,
+      schedulingProfiles: [...BUILT.schedulingProfiles, { name: 'other', plugins: [] }],
+    };
+    expect(recognizeStrategy({ inline: twoProfiles }).strategy).toBe('custom');
+    const unknownKey = { ...BUILT, data: {} };
+    expect(recognizeStrategy({ inline: unknownKey }).strategy).toBe('custom');
   });
 });
 

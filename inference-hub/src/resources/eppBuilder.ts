@@ -1,6 +1,6 @@
 /**
- * EndpointPickerConfigs made of plugins picked in the form: scorers with weights, a picker and the
- * producer of prefix match data, in one scheduling profile. The parameters, their defaults and the
+ * EndpointPickerConfigs made of plugins picked in the form: scorers with weights, a picker, the
+ * producer of prefix match data and plugins outside the catalogue, in one scheduling profile. The parameters, their defaults and the
  * releases that have them follow the llm-d router sources from 0.9 to 1.1.
  */
 import * as yaml from 'js-yaml';
@@ -24,6 +24,8 @@ export interface ParamSpec {
   until?: string;
   min?: number;
   max?: number;
+  /** The value must be above this. */
+  above?: number;
 }
 
 export interface PluginSpec {
@@ -49,6 +51,8 @@ export const PROFILE_NAME = 'default';
 export const PREFIX_SCORER = 'prefix-cache-scorer';
 export const LOAD_AWARE_SCORER = 'load-aware-scorer';
 export const MAX_SCORE_PICKER = 'max-score-picker';
+export const ACTIVE_REQUEST_SCORER = 'active-request-scorer';
+export const NO_HIT_LRU_SCORER = 'no-hit-lru-scorer';
 /** Indexes the prompts the scheduler sent to each server, for the prefix cache scorer. */
 export const PREFIX_PRODUCER = 'approx-prefix-cache-producer';
 
@@ -94,7 +98,141 @@ export const SCORERS: PluginSpec[] = [
       },
     ],
   },
+  {
+    type: 'queue-scorer',
+    role: 'scorer',
+    label: 'Shortest queue',
+    help: 'Scores the requests waiting in vLLM: 1 for the server with the fewest, 0 for the one with the most.',
+    params: [],
+  },
+  {
+    type: 'kv-cache-utilization-scorer',
+    role: 'scorer',
+    label: 'Free KV cache',
+    help: 'Scores the share of the KV cache the server has free.',
+    params: [],
+  },
+  {
+    type: ACTIVE_REQUEST_SCORER,
+    role: 'scorer',
+    label: 'Fewest active requests',
+    help: 'Scores the requests the scheduler sent the server that have not finished: 1 for an idle server, falling to 0 for the busiest.',
+    params: [
+      {
+        key: 'idleThreshold',
+        label: 'Active requests of an idle server',
+        kind: 'int',
+        defaultValue: fixed(0),
+        help: 'Servers with this many or fewer score 1.',
+        min: 0,
+      },
+      {
+        key: 'maxBusyScore',
+        label: 'Highest score of a busy server',
+        kind: 'number',
+        defaultValue: fixed(1),
+        help: 'Between 0 and 1; below 1 keeps idle servers ahead of busy ones.',
+        min: 0,
+        max: 1,
+      },
+    ],
+  },
+  {
+    type: 'running-requests-size-scorer',
+    role: 'scorer',
+    label: 'Fewest running requests',
+    help: 'Scores the requests vLLM runs: 1 for the server with the fewest, 0 for the one with the most.',
+    params: [],
+  },
+  {
+    type: 'token-load-scorer',
+    role: 'scorer',
+    label: 'Fewest tokens in flight',
+    help: 'Scores the tokens of the requests the scheduler sent the server that have not finished: 1 without any, falling to 0 at the threshold.',
+    params: [
+      {
+        key: 'queueThresholdTokens',
+        label: 'Tokens in flight for a score of 0',
+        kind: 'int',
+        defaultValue: fixed(4194304),
+        min: 1,
+      },
+    ],
+  },
+  {
+    type: NO_HIT_LRU_SCORER,
+    role: 'scorer',
+    label: 'Spread new prompts',
+    help: 'For a prompt no server has cached, prefers the server that got such a prompt the longest ago, so the caches grow evenly. Reads the prefix matching below.',
+    params: [
+      {
+        key: 'lruSize',
+        label: 'Servers remembered',
+        kind: 'int',
+        defaultValue: fixed(1024),
+        min: 1,
+      },
+    ],
+  },
+  {
+    type: 'lora-affinity-scorer',
+    role: 'scorer',
+    label: 'LoRA adapter loaded',
+    help: 'Scores 1 for a server with the LoRA adapter of the request loaded, 0.8 for one with room to load it.',
+    params: [],
+  },
+  {
+    type: 'context-length-aware',
+    role: 'scorer',
+    label: 'Context length range',
+    help: 'Prefers servers whose label holds the length of the prompt, as a range of tokens such as 0-2048.',
+    params: [
+      {
+        key: 'label',
+        label: 'Pod label',
+        kind: 'string',
+        defaultValue: fixed('llm-d.ai/context-length-range'),
+      },
+      {
+        key: 'enableFiltering',
+        label: 'Leave out servers outside the range',
+        kind: 'bool',
+        defaultValue: fixed(false),
+      },
+      {
+        key: 'includeMaxOutputTokens',
+        label: 'Count the output tokens the request asks for',
+        kind: 'bool',
+        defaultValue: fixed(false),
+        since: '1.1.0',
+      },
+    ],
+  },
+  {
+    type: 'session-affinity-scorer',
+    role: 'scorer',
+    label: 'Same server for a session',
+    help: 'The response names its server in a header; requests that send the header back go to the same server. From llm-d router 0.10 the header is set as encodedEndpointHeaderConfig.header in the further parameters.',
+    params: [
+      {
+        key: 'headerName',
+        label: 'Header',
+        kind: 'string',
+        defaultValue: fixed('x-session-token'),
+        until: '0.10.0',
+      },
+    ],
+  },
 ];
+
+const SERVERS_RETURNED: ParamSpec = {
+  key: 'maxNumOfEndpoints',
+  label: 'Servers returned',
+  kind: 'int',
+  defaultValue: fixed(1),
+  help: 'More than one gives the gateway servers to fall back to.',
+  min: 1,
+};
 
 export const PICKERS: PluginSpec[] = [
   {
@@ -102,16 +240,42 @@ export const PICKERS: PluginSpec[] = [
     role: 'picker',
     label: 'Highest score',
     help: 'Sends the request to the server with the highest total score.',
+    params: [SERVERS_RETURNED],
+  },
+  {
+    type: 'weighted-random-picker',
+    role: 'picker',
+    label: 'Random, weighted by score',
+    help: 'Picks a server at random, with a chance that grows with its total score; servers with a score of 0 are left out. Spreads the requests more than the highest score.',
     params: [
+      SERVERS_RETURNED,
       {
-        key: 'maxNumOfEndpoints',
-        label: 'Servers returned',
-        kind: 'int',
+        key: 'temperature',
+        label: 'Temperature',
+        kind: 'number',
         defaultValue: fixed(1),
-        help: 'More than one gives the gateway servers to fall back to.',
-        min: 1,
+        help: 'Below 1 favours the highest scores more, above 1 picks more evenly.',
+        since: '1.1.0',
+        above: 0,
+      },
+      {
+        key: 'explorationBudget',
+        label: 'Chance of a server with a score of 0',
+        kind: 'number',
+        defaultValue: fixed(0),
+        help: 'Between 0 and 1.',
+        since: '1.1.0',
+        min: 0,
+        max: 1,
       },
     ],
+  },
+  {
+    type: 'random-picker',
+    role: 'picker',
+    label: 'Random',
+    help: 'Picks a server at random and ignores the scores.',
+    params: [SERVERS_RETURNED],
   },
 ];
 
@@ -198,6 +362,30 @@ export const HYBRID_PLUGINS: PluginSet = {
   producer: builtPlugin(PREFIX_PRODUCER),
   others: [],
 };
+
+/** The least busy server, as the load strategy writes it. */
+export const LEAST_BUSY_PLUGINS: PluginSet = {
+  scorers: [builtPlugin(ACTIVE_REQUEST_SCORER)],
+  picker: builtPlugin(MAX_SCORE_PICKER),
+  producer: builtPlugin(PREFIX_PRODUCER),
+  others: [],
+};
+
+/** Only the picker. */
+export const EMPTY_PLUGINS: PluginSet = {
+  scorers: [],
+  picker: builtPlugin(MAX_SCORE_PICKER),
+  producer: builtPlugin(PREFIX_PRODUCER),
+  others: [],
+};
+
+/** Scorers that read the prefix matching data of the producer. */
+const PREFIX_CONSUMERS = [PREFIX_SCORER, NO_HIT_LRU_SCORER];
+
+/** The prefix matching settings apply to the set. */
+export function usesPrefixProducer(set: PluginSet): boolean {
+  return set.scorers.some(s => PREFIX_CONSUMERS.includes(s.type)) || producerConfigured(set);
+}
 
 /** The name profiles use for a plugin. */
 export const refName = (p: BuiltPlugin) => p.name || p.type;
@@ -354,17 +542,17 @@ export function parsePluginSet(config: Json, skip: Set<string>): PluginSet | und
     }
     const spec = pluginSpec(entry.type);
     const inProfile = weights.has(name);
-    const built: BuiltPlugin = {
+    const built = (withSpec?: PluginSpec): BuiltPlugin => ({
       type: entry.type,
       ...(entry.name && entry.name !== entry.type ? { name: entry.name } : {}),
-      ...splitParams(spec, entry.parameters || {}),
+      ...splitParams(withSpec, entry.parameters || {}),
       ...(weights.get(name) === undefined ? {} : { weight: weights.get(name) }),
-    };
-    if (spec?.role === 'producer' && !inProfile && !producer) producer = built;
-    else if (spec?.role === 'scorer' && inProfile) scorers.push(built);
-    else if (spec?.role === 'picker' && inProfile && !picker && built.weight === undefined) {
-      picker = built;
-    } else others.push({ ...built, inProfile });
+    });
+    if (spec?.role === 'producer' && !inProfile && !producer) producer = built(spec);
+    else if (spec?.role === 'scorer' && inProfile) scorers.push(built(spec));
+    else if (spec?.role === 'picker' && inProfile && !picker && weights.get(name) === undefined) {
+      picker = built(spec);
+    } else others.push({ ...built(), inProfile });
   }
   if (!handler || !picker || [...weights.keys()].some(ref => !names.has(ref))) return undefined;
   return { scorers, picker, producer: producer || builtPlugin(PREFIX_PRODUCER), others };
@@ -387,14 +575,25 @@ export function isHybrid(set: PluginSet): boolean {
   );
 }
 
-/** The first problem of a plugin set, if any. */
-export function pluginSetError(set: PluginSet, eppVersion?: string): string | undefined {
+/**
+ * The first problem of a plugin set, if any. `reserved` names the plugins the wizard adds next to
+ * the set (those of flow control).
+ */
+export function pluginSetError(
+  set: PluginSet,
+  eppVersion?: string,
+  reserved: string[] = []
+): string | undefined {
   const all = [...set.scorers, set.picker, set.producer, ...set.others];
+  const added = new Set([PROFILE_HANDLER, ...reserved]);
   const seen = new Set<string>();
   for (const p of all) {
     if (p === set.producer && !producerConfigured(set)) continue;
     const label = pluginSpec(p.type)?.label || p.type || 'A plugin';
     if (!p.type.trim()) return 'Enter the type of every other plugin.';
+    if (added.has(refName(p))) {
+      return `The wizard adds ${refName(p)} itself; remove it from the other plugins.`;
+    }
     if (seen.has(refName(p))) {
       return `Two plugins are named ${refName(p)}; give one of them a name.`;
     }
@@ -410,11 +609,14 @@ export function pluginSetError(set: PluginSet, eppVersion?: string): string | un
         (param.kind === 'int' && !Number.isInteger(n)) ||
         !Number.isFinite(n) ||
         (param.min !== undefined && n < param.min) ||
-        (param.max !== undefined && n > param.max)
+        (param.max !== undefined && n > param.max) ||
+        (param.above !== undefined && n <= param.above)
       ) {
         const range =
           param.max !== undefined
             ? `between ${param.min} and ${param.max}`
+            : param.above !== undefined
+            ? `a number above ${param.above}`
             : `${param.kind === 'int' ? 'a whole number' : 'a number'} of ${param.min} or more`;
         return `${label}: ${param.label} must be ${range}.`;
       }

@@ -255,6 +255,46 @@ describe('LLMInferenceService generation', () => {
     ).toEqual({});
   });
 
+  it('writes a config built from plugins, with the flag its experimental plugins need', () => {
+    const set: PluginSet = {
+      ...HYBRID_PLUGINS,
+      scorers: [builtPlugin('session-affinity-scorer', 10), builtPlugin('queue-scorer')],
+      picker: { ...builtPlugin('random-picker'), params: { maxNumOfEndpoints: 2 } },
+    };
+    const scheduler = (patch: Partial<DeployForm>) =>
+      (
+        buildObjects(form({ schedulerStrategy: 'builder', schedulerPlugins: set, ...patch }), V)[0]
+          .spec as any
+      ).router.scheduler;
+    const on11 = scheduler({ eppVersion: '1.1.0' });
+    expect(on11.config.inline).toEqual({
+      apiVersion: 'llm-d.ai/v1',
+      kind: 'EndpointPickerConfig',
+      ...pluginSetBody(set),
+    });
+    expect(on11.template.containers[0].args).toEqual(['--allow-experimental-plugins']);
+    // llm-d router 0.9 does not know the flag.
+    expect(scheduler({ eppVersion: '0.9.0' }).template).toBeUndefined();
+    expect(
+      validateStep(
+        'serving',
+        form({ schedulerStrategy: 'builder', eppVersion: '1.1.0', schedulerPlugins: set })
+      )
+    ).toEqual({});
+
+    // Flow control brings its own plugins, which the set must not repeat.
+    const withDetector: PluginSet = {
+      ...set,
+      others: [{ ...builtPlugin('utilization-detector'), inProfile: false }],
+    };
+    const patch = { schedulerStrategy: 'builder' as const, eppVersion: '1.1.0' };
+    expect(validateStep('serving', form({ ...patch, schedulerPlugins: withDetector }))).toEqual({});
+    expect(
+      validateStep('serving', form({ ...patch, schedulerPlugins: withDetector, flowControl: true }))
+        .schedulerPlugins
+    ).toBe('The wizard adds utilization-detector itself; remove it from the other plugins.');
+  });
+
   it('writes flow control into the template configs only', () => {
     const [llm] = buildObjects(
       form({ schedulerStrategy: 'load', eppVersion: '1.0.0', flowControl: true }),

@@ -26,14 +26,22 @@ type Json = Record<string, any>;
  * - precise: the server that holds the longest cached prefix of the prompt, from the KV events
  *   vLLM publishes;
  * - hybrid: prefix cache and waiting requests, with weights and thresholds set in the form;
+ * - builder: scorers, a picker and other plugins picked in the form, in one profile;
  * - configMap: an EndpointPickerConfig kept in a ConfigMap;
  * - custom: an EndpointPickerConfig typed in the wizard.
  */
-export type SchedulerStrategy = 'default' | 'load' | 'hybrid' | 'precise' | 'configMap' | 'custom';
+export type SchedulerStrategy =
+  | 'default'
+  | 'load'
+  | 'hybrid'
+  | 'precise'
+  | 'builder'
+  | 'configMap'
+  | 'custom';
 
 /** The strategies whose config the wizard writes. */
 export function writesConfig(strategy: SchedulerStrategy): boolean {
-  return strategy === 'load' || strategy === 'hybrid' || strategy === 'precise';
+  return ['load', 'hybrid', 'precise', 'builder'].includes(strategy);
 }
 
 /** Short names of the strategies, for summaries. */
@@ -42,6 +50,7 @@ export const STRATEGY_LABELS: Record<SchedulerStrategy, string> = {
   load: 'Least busy server',
   hybrid: 'Prefix cache + load',
   precise: 'Precise prefix cache',
+  builder: 'Built from plugins',
   configMap: 'Config from a ConfigMap',
   custom: 'Custom config',
 };
@@ -250,6 +259,7 @@ const AGENT_IDENTITY = 'agent-identity';
  */
 const EXPERIMENTAL_PLUGINS = new Set([
   AGENT_IDENTITY,
+  'session-affinity-scorer',
   'qos-contract',
   'weighted-fair-share-fairness-policy',
 ]);
@@ -339,7 +349,7 @@ export function strategyConfig(
       ? loadConfig(eppVersion!)
       : strategy === 'precise'
       ? preciseConfig(eppVersion!)
-      : strategy === 'hybrid' && plugins
+      : (strategy === 'hybrid' || strategy === 'builder') && plugins
       ? { apiVersion: eppApiVersion(eppVersion), kind: EPP_KIND, ...pluginSetBody(plugins) }
       : undefined;
   return config && flow ? withFlowControl(config, eppVersion, flow) : config;
@@ -462,10 +472,11 @@ export function recognizeStrategy(config: Json | undefined): {
     }
   }
   const plugins = readPluginSet(inline, flow);
-  if (plugins && isHybrid(plugins)) {
+  if (plugins) {
+    const strategy = isHybrid(plugins) ? 'hybrid' : 'builder';
     return flow
-      ? { strategy: 'hybrid', flowControl: true, flow, plugins }
-      : { strategy: 'hybrid', flowControl: false, plugins };
+      ? { strategy, flowControl: true, flow, plugins }
+      : { strategy, flowControl: false, plugins };
   }
   return {
     strategy: 'custom',
@@ -481,6 +492,11 @@ const FLOW_CONTROL_PLUGINS = new Set([
   CONCURRENCY_DETECTOR,
   UTILIZATION_DETECTOR,
 ]);
+
+/** Plugins the wizard writes next to a plugin set, which the set must not name. */
+export function flowControlPluginNames(flow?: FlowControlSettings): string[] {
+  return flow ? [...FLOW_CONTROL_PLUGINS] : [];
+}
 
 const API_VERSIONS = ['llm-d.ai/v1', 'llm-d.ai/v1alpha1', 'inference.networking.x-k8s.io/v1alpha1'];
 

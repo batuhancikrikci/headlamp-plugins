@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BuiltPlugin,
   builtPlugin,
+  EMPTY_PLUGINS,
   HYBRID_PLUGINS,
   isHybrid,
+  LEAST_BUSY_PLUGINS,
   LOAD_AWARE_SCORER,
   parsePluginSet,
   PluginSet,
@@ -10,6 +13,7 @@ import {
   pluginSetError,
   PREFIX_PRODUCER,
   PREFIX_SCORER,
+  usesPrefixProducer,
 } from './eppBuilder';
 import { HAND_WRITTEN } from './eppBuilder.fixtures';
 
@@ -118,5 +122,54 @@ describe('plugin sets', () => {
     };
     expect(pluginSetError(prefix, '1.1.0')).toBeUndefined();
     expect(pluginSetError(prefix, '1.0.0')).toMatch(/another llm-d router release/);
+  });
+
+  it('checks the other plugins, the names and the picker', () => {
+    const other = (p: Partial<BuiltPlugin>): PluginSet => ({
+      ...EMPTY_PLUGINS,
+      others: [{ ...builtPlugin('prefix-cache-affinity-filter'), inProfile: true, ...p }],
+    });
+    expect(pluginSetError(other({}), '1.1.0')).toBeUndefined();
+    expect(pluginSetError(other({ type: '' }), '1.1.0')).toMatch(/type of every other plugin/);
+    expect(pluginSetError(other({ type: 'single-profile-handler' }), '1.1.0')).toMatch(
+      /adds single-profile-handler itself/
+    );
+    // Flow control brings its own plugins.
+    expect(pluginSetError(other({ type: 'utilization-detector' }), '1.1.0')).toBeUndefined();
+    expect(
+      pluginSetError(other({ type: 'utilization-detector' }), '1.1.0', ['utilization-detector'])
+    ).toMatch(/adds utilization-detector itself/);
+    const twice: PluginSet = {
+      ...EMPTY_PLUGINS,
+      scorers: [builtPlugin('queue-scorer'), builtPlugin('queue-scorer')],
+    };
+    expect(pluginSetError(twice, '1.1.0')).toMatch(/Two plugins are named queue-scorer/);
+    twice.scorers[1] = { ...twice.scorers[1], name: 'queue-2' };
+    expect(pluginSetError(twice, '1.1.0')).toBeUndefined();
+    const picker = (params: BuiltPlugin['params']): PluginSet => ({
+      ...EMPTY_PLUGINS,
+      picker: { ...builtPlugin('weighted-random-picker'), params },
+    });
+    expect(pluginSetError(picker({ temperature: 0.5 }), '1.1.0')).toBeUndefined();
+    expect(pluginSetError(picker({ temperature: 0 }), '1.1.0')).toMatch(/a number above 0/);
+    expect(pluginSetError(picker({ explorationBudget: 2 }), '1.1.0')).toMatch(/between 0 and 1/);
+    expect(pluginSetError(picker({ temperature: 0.5 }), '1.0.0')).toMatch(
+      /another llm-d router release/
+    );
+  });
+
+  it('shows the prefix matching only for the scorers that read it', () => {
+    expect(usesPrefixProducer(HYBRID_PLUGINS)).toBe(true);
+    expect(usesPrefixProducer(LEAST_BUSY_PLUGINS)).toBe(false);
+    expect(
+      usesPrefixProducer({ ...EMPTY_PLUGINS, scorers: [builtPlugin('no-hit-lru-scorer')] })
+    ).toBe(true);
+    // Settings that were set stay in sight.
+    expect(
+      usesPrefixProducer({
+        ...EMPTY_PLUGINS,
+        producer: { ...builtPlugin(PREFIX_PRODUCER), params: { autoTune: false } },
+      })
+    ).toBe(true);
   });
 });

@@ -19,7 +19,7 @@ import { isServed } from '../../api/discovery';
 import { t } from '../../common/i18n';
 import { ChoiceCard } from '../../components/common/ChoiceCard';
 import { useCoreList, useResourceList } from '../../hooks/useLive';
-import { HYBRID_PLUGINS, isHybrid } from '../../resources/eppBuilder';
+import { HYBRID_PLUGINS, isHybrid, LEAST_BUSY_PLUGINS } from '../../resources/eppBuilder';
 import {
   configFlowControl,
   EXPERIMENTAL_FLAG,
@@ -36,7 +36,7 @@ import { versionAtLeast } from '../../resources/scheduler';
 import { KubeJson } from '../../resources/types';
 import { withArg } from '../../utils/args';
 import { DeployForm, MAX_NUM_SEQS, maxNumSeqs } from './deployModel';
-import { HybridFields } from './PluginSetFields';
+import { HybridFields, PluginBuilder } from './PluginSetFields';
 import { PriorityClasses } from './PriorityClasses';
 import { fieldError, StepProps } from './stepTypes';
 
@@ -64,6 +64,12 @@ const STRATEGIES: Array<{ id: SchedulerStrategy; title: string; text: string; ic
     title: 'Precise prefix cache',
     text: 'Sends each request to the server that holds the longest cached prefix of its prompt, from the KV cache events vLLM publishes. Best for long shared prompts and multi-turn chats.',
     icon: 'mdi:database-search-outline',
+  },
+  {
+    id: 'builder',
+    title: 'Build from plugins',
+    text: 'Pick the scorers with their weights and parameters, and the picker; other plugins, such as filters, can be added with their parameters as YAML.',
+    icon: 'mdi:puzzle-outline',
   },
   {
     id: 'configMap',
@@ -485,6 +491,9 @@ export function SchedulerPanel(props: StepProps) {
       });
     } else if (id === 'hybrid' && !isHybrid(form.schedulerPlugins)) {
       update({ schedulerStrategy: id, schedulerPlugins: HYBRID_PLUGINS, ...flow });
+    } else if (id === 'builder' && form.schedulerStrategy === 'load') {
+      // The builder starts from the plugins of the strategy in use.
+      update({ schedulerStrategy: id, schedulerPlugins: LEAST_BUSY_PLUGINS, ...flow });
     } else {
       update({ schedulerStrategy: id, ...flow });
     }
@@ -600,6 +609,7 @@ export function SchedulerPanel(props: StepProps) {
             </Alert>
           )}
           {form.schedulerStrategy === 'hybrid' && <HybridFields {...props} />}
+          {form.schedulerStrategy === 'builder' && <PluginBuilder {...props} />}
           {form.schedulerStrategy === 'configMap' && <ConfigMapFields {...props} />}
           {form.schedulerStrategy === 'custom' && <CustomConfigField {...props} />}
 
