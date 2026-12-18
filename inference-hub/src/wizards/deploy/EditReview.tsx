@@ -18,6 +18,19 @@ import {
   writableCopy,
 } from './editModel';
 
+/**
+ * A value of the change table. Long words such as the JSON of a vLLM argument break anywhere:
+ * otherwise they widen the columns past the table, which then scrolls with a band of another
+ * colour on the right.
+ */
+function ChangeValue({ text }: { text: string }) {
+  return (
+    <Typography variant="body2" sx={{ wordBreak: 'break-word' }}>
+      {text}
+    </Typography>
+  );
+}
+
 /** Changed lines of the YAML, with a few lines of context. */
 function YamlDiff({ before, after }: { before: KubeJson; after: KubeJson }) {
   const hunks = React.useMemo(
@@ -108,8 +121,11 @@ export function EditReview({
               data={changes}
               columns={[
                 { label: t('Setting'), getter: (c: FormChange) => t(c.label) },
-                { label: t('Now'), getter: (c: FormChange) => c.from },
-                { label: t('After saving'), getter: (c: FormChange) => c.to },
+                { label: t('Now'), getter: (c: FormChange) => <ChangeValue text={c.from} /> },
+                {
+                  label: t('After saving'),
+                  getter: (c: FormChange) => <ChangeValue text={c.to} />,
+                },
               ]}
             />
           )}

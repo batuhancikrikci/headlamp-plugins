@@ -90,6 +90,9 @@ All notable changes to the Inference Hub plugin are documented here. The format 
   that precise prefix cache routing writes for llm-d router 0.9: its backticks belong to a KServe
   template (`{{ ChildName … }}`) that KServe fills in before the shell starts vLLM. Quoting the
   value as the warning suggested would have kept `${POD_IP}` from being filled in.
+- The change table of the edit form's review step wraps long values such as the JSON of a vLLM
+  argument. Before, they widened the table past its box, which then scrolled and showed a band of
+  another colour on the right.
 
 ## [0.7.1] — 2026-12-07
 
