@@ -221,7 +221,10 @@ policies**. The examples below are for Envoy Gateway.
    ```
 
 3. Remove the headers that clients send themselves, before authentication runs. This applies to every
-   route of the Gateway:
+   route of the Gateway. The policy of step 2 runs after it and writes the headers again from the
+   identity of the client, so priority follows the key or token, not what the client sent. On routes
+   without such a policy the headers stay removed and every request runs at priority 0; skip this step
+   if clients may pick their class themselves.
 
    ```yaml
    apiVersion: gateway.envoyproxy.io/v1alpha1
@@ -622,7 +625,10 @@ değiştirmez**. Aşağıdaki örnekler Envoy Gateway içindir.
    ```
 
 3. İstemcilerin kendi gönderdiği başlıkları kimlik doğrulamadan önce silin. Bu, Gateway'in bütün route'ları
-   için geçerlidir:
+   için geçerlidir. 2. adımdaki politika bundan sonra çalışır ve başlıkları istemcinin kimliğinden yeniden
+   yazar; böylece öncelik istemcinin gönderdiğine değil, anahtara ya da token'a göre belirlenir. Böyle bir
+   politikası olmayan route'larda başlıklar silinmiş kalır ve her istek öncelik 0 ile çalışır; istemciler
+   sınıflarını kendileri seçebilecekse bu adımı atlayın.
 
    ```yaml
    apiVersion: gateway.envoyproxy.io/v1alpha1

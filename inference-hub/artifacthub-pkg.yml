@@ -4,7 +4,7 @@ version: 0.7.1
 name: inference-hub
 displayName: Inference Hub
 createdAt: "2026-12-07T21:44:30Z"
-digest: "b6090d83d7e847d4a78eb84004435d3f26bc3f46a81ad519a9bd16e6eb05b5c6"
+digest: "3b38fb7e3b3f2af3585269df0f6e81c3c3fb7220fd2812ae12145eff822409b4"
 description: 'Inference Hub: an AI/LLM platform experience for Headlamp covering KServe, llm-d, the Gateway API Inference Extension, vLLM and the NVIDIA GPU Operator'
 logoPath: docs/logo.png
 license: Apache-2.0
