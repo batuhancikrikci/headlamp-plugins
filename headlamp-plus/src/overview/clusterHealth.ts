@@ -22,6 +22,21 @@ export interface RouteRef {
   params?: Record<string, string>;
 }
 
+/** How much of the lists that a status is judged on could be read. */
+export type Coverage = 'full' | 'partial' | 'none';
+
+export function coverageOf(lists: Array<{ failed: boolean; read: boolean }>): Coverage {
+  if (!lists.some(l => l.failed)) return 'full';
+  return lists.some(l => l.read) ? 'partial' : 'none';
+}
+
+/** Status without errors and warnings; "Healthy" needs every list. */
+export const CLEAR_STATUS: Record<Coverage, string> = {
+  full: 'Healthy',
+  partial: 'No issues found',
+  none: 'Unknown',
+};
+
 interface Condition {
   type?: string;
   status?: string;

@@ -180,7 +180,7 @@ const api = vi.hoisted(() => {
 
 vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
   ApiProxy: { request: async (path: string) => api.respond(path) },
-  K8s: { useCluster: () => 'test' },
+  K8s: { useCluster: () => 'test', cluster: { getAllowedNamespaces: () => [] } },
   Router: {
     createRouteURL: (name: string, params: Record<string, string> = {}) =>
       `/c/test/${name}/${Object.values(params).join('/')}`,

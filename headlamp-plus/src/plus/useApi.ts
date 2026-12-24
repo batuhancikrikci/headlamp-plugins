@@ -5,6 +5,7 @@
  */
 import { ApiProxy, K8s } from '@kinvolk/headlamp-plugin/lib';
 import React from 'react';
+import { Coverage, coverageOf } from '../overview/clusterHealth';
 
 export interface ApiState<T> {
   /** Undefined while loading; null when the read failed. */
@@ -38,25 +39,117 @@ export function useApiGet<T>(path: string | null, refreshMs = 30_000): ApiState<
   return state;
 }
 
-/** The items of a list path. */
-export function useApiList<T>(path: string | null, refreshMs = 30_000): ApiState<T[]> {
-  const state = useApiGet<{ items?: T[] }>(path, refreshMs);
-  return React.useMemo(
-    () => ({
-      data: state.data === undefined || state.data === null ? state.data : state.data.items ?? [],
-      error: state.error,
-    }),
-    [state]
+/** Kinds without a namespace among those the dashboards list. */
+const CLUSTER_SCOPED = new Set([
+  'nodes',
+  'namespaces',
+  'persistentvolumes',
+  'storageclasses',
+  'clusterroles',
+  'clusterrolebindings',
+]);
+
+/**
+ * The paths that list a kind for this user: with "Allowed namespaces" set for the cluster, one
+ * path per namespace like in Headlamp's own lists, because such users may not list the kind in
+ * the whole cluster.
+ */
+export function listPaths(path: string, allowedNamespaces: string[]): string[] {
+  const [collection, query] = path.split('?');
+  const at = collection.lastIndexOf('/');
+  const plural = collection.slice(at + 1);
+  if (
+    allowedNamespaces.length === 0 ||
+    CLUSTER_SCOPED.has(plural) ||
+    collection.includes('/namespaces/')
+  ) {
+    return [path];
+  }
+  return allowedNamespaces.map(
+    ns =>
+      `${collection.slice(0, at)}/namespaces/${encodeURIComponent(ns)}/${plural}${
+        query ? `?${query}` : ''
+      }`
   );
 }
 
-/** Labels of the lists still loading and of the lists the user may not read. */
-export function listStatus(lists: Array<[string, ApiState<unknown>]>) {
+/** "Allowed namespaces" of a cluster in Headlamp's settings; empty without a restriction. */
+export function allowedNamespaces(cluster: string): string[] {
+  return K8s.cluster.getAllowedNamespaces(cluster);
+}
+
+/**
+ * Reads a list from every path that serves it. What could be read is kept: `data` is null only
+ * when every path failed, `error` is set when any did.
+ */
+export async function readList<T>(paths: string[], cluster: string): Promise<ApiState<T[]>> {
+  const results = await Promise.allSettled(
+    paths.map(
+      path => ApiProxy.request(path, cluster ? { cluster } : {}) as Promise<{ items?: T[] }>
+    )
+  );
+  const errors = results.flatMap(r => (r.status === 'rejected' ? [r.reason as unknown] : []));
+  return {
+    data:
+      errors.length === results.length
+        ? null
+        : results.flatMap(r => (r.status === 'fulfilled' ? r.value?.items ?? [] : [])),
+    ...(errors.length > 0
+      ? { error: errors.find(e => errorStatus(e) !== 403) ?? errors[0] ?? new Error('Failed') }
+      : {}),
+  };
+}
+
+/**
+ * The items of a list path (none when it is null), repeated every `refreshMs`. `wholeCluster`
+ * ignores the allowed namespaces, for numbers that are wrong without the other namespaces.
+ */
+export function useApiList<T>(
+  path: string | null,
+  refreshMs = 30_000,
+  { wholeCluster = false } = {}
+): ApiState<T[]> {
+  const cluster = K8s.useCluster() || '';
+  const paths = path ? listPaths(path, wholeCluster ? [] : allowedNamespaces(cluster)) : [];
+  const joined = paths.join('\n');
+  const [state, setState] = React.useState<ApiState<T[]>>({ data: undefined });
+  React.useEffect(() => {
+    if (!joined) return;
+    let cancelled = false;
+    setState({ data: undefined });
+    const load = () =>
+      readList<T>(joined.split('\n'), cluster).then(next => !cancelled && setState(next));
+    load();
+    const timer = window.setInterval(load, refreshMs);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [joined, cluster, refreshMs]);
+  return state;
+}
+
+export interface ListStatus {
+  /** Labels of the lists still loading. */
+  pending: string[];
+  /** Labels of the lists the user may not read, in some namespace at least. */
+  forbidden: string[];
+  /** Labels of the lists that failed for another reason. */
+  failed: string[];
+  coverage: Coverage;
+}
+
+export function listStatus(lists: Array<[string, ApiState<unknown>]>): ListStatus {
+  const withError = lists.filter(([, s]) => s.data === null || s.error !== undefined);
   return {
     pending: lists.filter(([, s]) => s.data === undefined).map(([label]) => label),
-    forbidden: lists.filter(([, s]) => errorStatus(s.error) === 403).map(([label]) => label),
-    failed: lists
-      .filter(([, s]) => s.data === null && errorStatus(s.error) !== 403)
-      .map(([label]) => label),
+    forbidden: withError.filter(([, s]) => errorStatus(s.error) === 403).map(([label]) => label),
+    failed: withError.filter(([, s]) => errorStatus(s.error) !== 403).map(([label]) => label),
+    coverage: coverageOf(
+      lists.map(([, s]) => ({
+        failed: s.data === null || s.error !== undefined,
+        read: s.data !== null && s.data !== undefined,
+      }))
+    ),
   };
 }

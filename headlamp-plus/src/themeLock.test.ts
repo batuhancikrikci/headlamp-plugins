@@ -1,5 +1,10 @@
 import { HIDDEN_ATTR, THEME_DARK, THEME_LIGHT } from './config';
-import { createThemeEnforcer, hideForeignThemeCards, persistTheme } from './themeLock';
+import {
+  createThemeEnforcer,
+  hideForeignThemeCards,
+  hideForeignThemeOptions,
+  persistTheme,
+} from './themeLock';
 
 // Mirrors Settings > Theme: role="button" cards whose last child is the capitalized name.
 function renderThemeGrid(names: string[]): void {
@@ -64,6 +69,34 @@ describe('persistTheme', () => {
     persistTheme();
 
     expect(localStorage.getItem('headlampThemePreference')).toBe(THEME_LIGHT);
+  });
+});
+
+describe('themes Headlamp switches between (0.47)', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('are the light and dark theme of this plugin', () => {
+    localStorage.setItem('headlampPreferredDarkTheme', 'Dark');
+    persistTheme();
+
+    expect(localStorage.getItem('headlampPreferredLightTheme')).toBe(THEME_LIGHT);
+    expect(localStorage.getItem('headlampPreferredDarkTheme')).toBe(THEME_DARK);
+  });
+
+  it('are the only choices of the preferred theme menus', () => {
+    const menu = (id: string, values: string[]) =>
+      `<ul role="listbox" id="${id}">${values
+        .map(v => `<li role="option" data-value="${v}">${v}</li>`)
+        .join('')}</ul>`;
+    document.body.innerHTML =
+      menu('themes', ['Light', THEME_LIGHT]) + menu('other', ['Light', 'Medium']);
+    hideForeignThemeOptions();
+
+    const hidden = Array.from(document.querySelectorAll(`[${HIDDEN_ATTR}]`));
+    expect(hidden.map(el => `${el.parentElement!.id}/${el.textContent}`)).toEqual(['themes/Light']);
   });
 });
 

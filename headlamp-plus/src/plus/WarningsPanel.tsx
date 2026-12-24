@@ -55,7 +55,9 @@ function Panel() {
             ? 'loading…'
             : events.data === null
             ? 'events cannot be read'
-            : `${recent.length} in the last 15 minutes`}
+            : `${recent.length} in the last 15 minutes${
+                events.error ? ' (some namespaces cannot be read)' : ''
+              }`}
         </Typography>
         <Box sx={{ flexGrow: 1 }} />
         <Icon icon={open ? 'mdi:chevron-down' : 'mdi:chevron-up'} width={18} />

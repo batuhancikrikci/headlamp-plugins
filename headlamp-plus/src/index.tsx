@@ -30,7 +30,12 @@ import { RevisionsSection } from './plus/RevisionsSection';
 import { SafeDeleteButton } from './plus/SafeDeleteButton';
 import { WarningsPanel } from './plus/WarningsPanel';
 import { injectGlobalStyles } from './styles';
-import { hideForeignThemeCards, persistTheme, ThemeLock } from './themeLock';
+import {
+  hideForeignThemeCards,
+  hideForeignThemeOptions,
+  persistTheme,
+  ThemeLock,
+} from './themeLock';
 import { darkTheme, lightTheme } from './themes';
 
 registerAppTheme(lightTheme);
@@ -189,7 +194,10 @@ function startDomObserver(): void {
   const flush = () => {
     scheduled = false;
     if (enforceLanguage()) return;
-    if (window.location.href.includes('/settings')) hideForeignThemeCards();
+    if (window.location.href.includes('/settings')) {
+      hideForeignThemeCards();
+      hideForeignThemeOptions();
+    }
   };
 
   new MutationObserver(() => {

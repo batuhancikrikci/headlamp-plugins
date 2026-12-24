@@ -18,7 +18,7 @@ import {
 } from '@mui/material';
 import React from 'react';
 import { DashboardHeader, IssueList, Panel, ScrollArea } from '../overview/blocks';
-import { Issue, sortIssues } from '../overview/clusterHealth';
+import { Coverage, Issue, sortIssues } from '../overview/clusterHealth';
 
 export function DashboardShell({
   icon,
@@ -28,6 +28,7 @@ export function DashboardShell({
   pending,
   forbidden,
   failed,
+  coverage,
   inset = false,
   children,
 }: React.PropsWithChildren<{
@@ -38,6 +39,7 @@ export function DashboardShell({
   pending: string[];
   forbidden: string[];
   failed: string[];
+  coverage: Coverage;
   /** Inside a details page: no page padding, the inset of Headlamp's sections instead. */
   inset?: boolean;
 }>) {
@@ -62,6 +64,7 @@ export function DashboardShell({
         subtitle={subtitle}
         issues={issues}
         loading={pending.length > 0 && issues.length === 0}
+        coverage={coverage}
       />
       {forbidden.length > 0 && (
         <Alert severity="warning" icon={<Icon icon="mdi:shield-lock-outline" />}>
@@ -120,10 +123,12 @@ export function Toolbar({ children }: React.PropsWithChildren) {
 export function AttentionPanel({
   issues,
   pending,
+  coverage,
   emptyText,
 }: {
   issues: Issue[];
   pending: string[];
+  coverage: Coverage;
   emptyText: string;
 }) {
   const sorted = sortIssues(issues);
@@ -138,7 +143,13 @@ export function AttentionPanel({
         )
       }
     >
-      <IssueList issues={sorted} objects={new Map()} pending={pending} emptyText={emptyText} />
+      <IssueList
+        issues={sorted}
+        objects={new Map()}
+        pending={pending}
+        coverage={coverage}
+        emptyText={emptyText}
+      />
     </Panel>
   );
 }

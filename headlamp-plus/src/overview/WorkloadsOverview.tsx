@@ -20,11 +20,13 @@ import {
   pageSx,
   Panel,
   plural,
+  readableItems,
   Stat,
   StatCard,
   twoColumns,
 } from './blocks';
 import {
+  coverageOf,
   CronJobJson,
   Issue,
   isWorkloadHealthy,
@@ -100,17 +102,19 @@ export function WorkloadsOverview() {
   const namespaces = useSelectedNamespaces();
 
   const { groups, table } = React.useMemo(() => {
-    const visible = (items: KubeObject[] | null) =>
-      items && namespaces.size > 0
+    const visible = (list: KubeObject[] | null, error: unknown) => {
+      const items = readableItems(list, error);
+      return items && namespaces.size > 0
         ? items.filter(item => namespaces.has(item.metadata.namespace ?? ''))
         : items;
+    };
     const all: KindGroup[] = [
       {
         kind: 'Pod',
         label: 'Pods',
         icon: 'mdi:cube-outline',
         route: 'Pods',
-        items: visible(pods),
+        items: visible(pods, podsError),
         error: podsError,
         isHealthy: (json: PodJson) => podIssues(json).length === 0,
         issues: (json: PodJson) => podIssues(json),
@@ -120,7 +124,7 @@ export function WorkloadsOverview() {
         label: 'Deployments',
         icon: 'mdi:rocket-launch-outline',
         route: 'Deployments',
-        items: visible(deployments),
+        items: visible(deployments, deploymentsError),
         error: deploymentsError,
         ...replicaKind('Deployment'),
       },
@@ -129,7 +133,7 @@ export function WorkloadsOverview() {
         label: 'Stateful Sets',
         icon: 'mdi:database-outline',
         route: 'StatefulSets',
-        items: visible(statefulSets),
+        items: visible(statefulSets, statefulSetsError),
         error: statefulSetsError,
         ...replicaKind('StatefulSet'),
       },
@@ -138,7 +142,7 @@ export function WorkloadsOverview() {
         label: 'Daemon Sets',
         icon: 'mdi:server-network',
         route: 'DaemonSets',
-        items: visible(daemonSets),
+        items: visible(daemonSets, daemonSetsError),
         error: daemonSetsError,
         ...replicaKind('DaemonSet'),
       },
@@ -147,7 +151,7 @@ export function WorkloadsOverview() {
         label: 'Replica Sets',
         icon: 'mdi:content-copy',
         route: 'ReplicaSets',
-        items: visible(replicaSets),
+        items: visible(replicaSets, replicaSetsError),
         error: replicaSetsError,
         isHealthy: (json: WorkloadJson) => isWorkloadHealthy(json),
         // Deployments already report their missing replicas; listing the ReplicaSet too would
@@ -159,7 +163,7 @@ export function WorkloadsOverview() {
         label: 'Jobs',
         icon: 'mdi:briefcase-check-outline',
         route: 'Jobs',
-        items: visible(jobs),
+        items: visible(jobs, jobsError),
         error: jobsError,
         ...jobKind('Job'),
         caption: items => {
@@ -172,7 +176,7 @@ export function WorkloadsOverview() {
         label: 'Cron Jobs',
         icon: 'mdi:calendar-clock',
         route: 'CronJobs',
-        items: visible(cronJobs),
+        items: visible(cronJobs, cronJobsError),
         error: cronJobsError,
         unit: 'active',
         isHealthy: (json: CronJobJson) => !json.spec?.suspend,
@@ -187,7 +191,7 @@ export function WorkloadsOverview() {
         label: 'Job Sets',
         icon: 'mdi:briefcase-variant-outline',
         route: 'JobSets',
-        items: visible(jobSets),
+        items: visible(jobSets, jobSetsError),
         error: jobSetsError,
         ...jobKind('JobSet'),
       },
@@ -258,13 +262,19 @@ export function WorkloadsOverview() {
   const forbidden = groups.filter(g => isForbidden(g.error)).map(g => g.label);
   // A kind whose API is missing (JobSet without its CRD: Headlamp reports an empty list with an
   // error) is left out instead of shown as empty.
-  const shownGroups = groups.filter(g => !g.error || isForbidden(g.error));
+  const shownGroups = groups.filter(g => !g.error || isForbidden(g.error) || g.kind !== 'JobSet');
+  const coverage = coverageOf(
+    shownGroups.map(g => ({ failed: !!g.error, read: g.items !== null }))
+  );
   const errorCount = issues.filter(issue => issue.level === 'error').length;
   // Issues are shown as soon as they are found; "healthy" needs every list.
   const loading = pending.length > 0 && issues.length === 0;
 
   const controllers = ['Deployment', 'StatefulSet', 'DaemonSet'].flatMap(
     kind => group(kind).items ?? []
+  );
+  const controllersReadable = ['Deployment', 'StatefulSet', 'DaemonSet'].some(
+    kind => group(kind).items
   );
   const controllersPending = ['Deployment', 'StatefulSet', 'DaemonSet'].some(isPending);
   const healthyControllers = controllers.filter(item => isWorkloadHealthy(item.jsonData)).length;
@@ -287,6 +297,8 @@ export function WorkloadsOverview() {
           : '—',
       caption: controllersPending
         ? 'Loading…'
+        : !controllersReadable
+        ? 'Not available'
         : controllers.length === 0
         ? 'No deployments, stateful or daemon sets'
         : healthyControllers === controllers.length
@@ -307,6 +319,8 @@ export function WorkloadsOverview() {
         !controllersPending && replicas.desired > 0 ? `${replicas.ready}/${replicas.desired}` : '—',
       caption: controllersPending
         ? 'Loading…'
+        : !controllersReadable
+        ? 'Not available'
         : replicas.desired === 0
         ? 'None requested'
         : replicas.ready === replicas.desired
@@ -383,6 +397,7 @@ export function WorkloadsOverview() {
           .join(' · ')}
         issues={issues}
         loading={loading}
+        coverage={coverage}
       />
 
       {forbidden.length > 0 && (
@@ -417,6 +432,7 @@ export function WorkloadsOverview() {
             issues={issues}
             objects={objects}
             pending={pending}
+            coverage={coverage}
             emptyText="Every workload has its replicas and no pod or job is failing."
           />
         </Panel>

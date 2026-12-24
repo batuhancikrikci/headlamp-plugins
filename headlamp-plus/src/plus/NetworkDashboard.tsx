@@ -132,6 +132,7 @@ export function NetworkDashboard() {
         <AttentionPanel
           issues={issues}
           pending={status.pending}
+          coverage={status.coverage}
           emptyText="Every selecting service has ready endpoints, every load balancer and ingress has an address and every ingress backend exists."
         />
         <Panel title="Service types" icon="mdi:chart-bar">

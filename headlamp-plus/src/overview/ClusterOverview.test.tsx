@@ -168,8 +168,15 @@ describe('ClusterOverview', () => {
   });
 
   it('says so when the user may not list a resource', async () => {
-    data.lists = { Node: [null, { status: 403 }] };
+    // Headlamp reports a list it could not read as an empty one with an error.
+    data.lists = { Node: [[], { status: 403 }] };
     renderPage();
+
+    expect(screen.queryByText('Healthy')).toBeNull();
+    expect(screen.queryByText('Nothing needs attention')).toBeNull();
+    // The status chip and the "Needs attention" panel.
+    expect(screen.getAllByText('No issues found')).toHaveLength(2);
+    expect(screen.queryByText('0/0')).toBeNull();
 
     expect(screen.getByText(/not allowed to list some resources \(Nodes\)/)).toBeTruthy();
     expect(screen.getByText('Nodes are not available.')).toBeTruthy();

@@ -19,12 +19,14 @@ import {
   Panel,
   percent,
   plural,
+  readableItems,
   rowSx,
   Stat,
   StatCard,
   twoColumns,
 } from './blocks';
 import {
+  coverageOf,
   CronJobJson,
   formatCores,
   formatGiB,
@@ -217,13 +219,19 @@ function TopPods({ usage, objects }: { usage: PodUsage[]; objects: Map<string, K
 /** Dashboard of one namespace. */
 export function NamespaceOverview({ namespace }: { namespace: string }) {
   const opts = { namespace };
-  const [pods, podsError] = Pod.useList(opts);
-  const [deployments, deploymentsError] = Deployment.useList(opts);
-  const [statefulSets, statefulSetsError] = StatefulSet.useList(opts);
-  const [daemonSets, daemonSetsError] = DaemonSet.useList(opts);
-  const [jobs, jobsError] = Job.useList(opts);
+  const [podsList, podsError] = Pod.useList(opts);
+  const [deploymentsList, deploymentsError] = Deployment.useList(opts);
+  const [statefulSetsList, statefulSetsError] = StatefulSet.useList(opts);
+  const [daemonSetsList, daemonSetsError] = DaemonSet.useList(opts);
+  const [jobsList, jobsError] = Job.useList(opts);
   const [cronJobs] = CronJob.useList(opts);
-  const [claims, claimsError] = PersistentVolumeClaim.useList(opts);
+  const [claimsList, claimsError] = PersistentVolumeClaim.useList(opts);
+  const pods = readableItems(podsList, podsError);
+  const deployments = readableItems(deploymentsList, deploymentsError);
+  const statefulSets = readableItems(statefulSetsList, statefulSetsError);
+  const daemonSets = readableItems(daemonSetsList, daemonSetsError);
+  const jobs = readableItems(jobsList, jobsError);
+  const claims = readableItems(claimsList, claimsError);
   const [quotas] = ResourceQuota.useList(opts);
   const metrics = usePodMetrics(namespace);
 
@@ -239,6 +247,9 @@ export function NamespaceOverview({ namespace }: { namespace: string }) {
   const pending = lists
     .filter(([, items, error]) => items === null && !error)
     .map(([label]) => label);
+  const coverage = coverageOf(
+    lists.map(([, items, error]) => ({ failed: !!error, read: items !== null }))
+  );
 
   const rows = React.useMemo(
     () => quotaRows((quotas ?? []).map(q => q.jsonData as QuotaJson)),
@@ -319,7 +330,9 @@ export function NamespaceOverview({ namespace }: { namespace: string }) {
       value: controllers.length > 0 ? `${healthy}/${controllers.length}` : '—',
       caption:
         controllers.length === 0
-          ? 'No deployments, stateful or daemon sets'
+          ? deployments || statefulSets || daemonSets
+            ? 'No deployments, stateful or daemon sets'
+            : 'Not available'
           : healthy === controllers.length
           ? 'All ready'
           : `${controllers.length - healthy} degraded`,
@@ -430,6 +443,7 @@ export function NamespaceOverview({ namespace }: { namespace: string }) {
           .join(' · ')}
         issues={issues}
         loading={loading}
+        coverage={coverage}
       />
 
       {forbidden.length > 0 && (
@@ -464,6 +478,7 @@ export function NamespaceOverview({ namespace }: { namespace: string }) {
             issues={issues}
             objects={objects}
             pending={pending}
+            coverage={coverage}
             emptyText="Every workload has its replicas, no pod or job is failing and every claim is bound."
           />
         </Panel>

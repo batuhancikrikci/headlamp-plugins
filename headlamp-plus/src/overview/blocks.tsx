@@ -11,7 +11,7 @@ import { Box, ButtonBase, Chip, Link as MuiLink, Paper, Tooltip, Typography } fr
 import { alpha, Theme } from '@mui/material/styles';
 import React from 'react';
 import { Link as RouterLink, useHistory } from 'react-router-dom';
-import { Issue, RouteRef } from './clusterHealth';
+import { CLEAR_STATUS, Coverage, Issue, RouteRef } from './clusterHealth';
 
 export type Tone = 'primary' | 'success' | 'warning' | 'error' | 'info';
 
@@ -221,6 +221,11 @@ export function isForbidden(error: unknown): boolean {
   return (error as { status?: number } | null)?.status === 403;
 }
 
+/** Items of a list, or null when they could not be read: Headlamp reports those as empty. */
+export function readableItems<T>(items: T[] | null, error: unknown): T[] | null {
+  return error && !items?.length ? null : items;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Header
 // ---------------------------------------------------------------------------------------------
@@ -233,6 +238,7 @@ export function DashboardHeader({
   subtitle,
   issues,
   loading,
+  coverage = 'full',
   children,
 }: React.PropsWithChildren<{
   icon: string;
@@ -241,6 +247,8 @@ export function DashboardHeader({
   subtitle: string;
   issues: Issue[];
   loading: boolean;
+  /** Without issues, the status is "Healthy" only when every list could be read. */
+  coverage?: Coverage;
 }>) {
   const errors = issues.filter(issue => issue.level === 'error').length;
   const warnings = issues.length - errors;
@@ -248,7 +256,7 @@ export function DashboardHeader({
   const status = loading
     ? 'Loading…'
     : issues.length === 0
-    ? 'Healthy'
+    ? CLEAR_STATUS[coverage]
     : [errors ? plural(errors, 'error') : '', warnings ? plural(warnings, 'warning') : '']
         .filter(Boolean)
         .join(' · ');
@@ -289,15 +297,17 @@ export function DashboardHeader({
             icon={
               loading
                 ? 'mdi:progress-clock'
-                : issues.length === 0
+                : issues.length > 0
+                ? 'mdi:alert-circle'
+                : coverage === 'full'
                 ? 'mdi:check-circle'
-                : 'mdi:alert-circle'
+                : 'mdi:help-circle'
             }
             width={18}
           />
         }
         label={status}
-        color={loading ? 'default' : tone}
+        color={loading || (issues.length === 0 && coverage !== 'full') ? 'default' : tone}
         variant="outlined"
         sx={{ fontWeight: 600 }}
       />
@@ -378,12 +388,14 @@ export function IssueList({
   issues,
   objects,
   pending,
+  coverage = 'full',
   emptyText,
 }: {
   issues: Issue[];
   objects: Map<string, KubeObject>;
   /** Labels of the lists that are still loading; issues found so far are shown meanwhile. */
   pending: string[];
+  coverage?: Coverage;
   emptyText: string;
 }) {
   if (issues.length === 0 && pending.length > 0) {
@@ -394,13 +406,23 @@ export function IssueList({
     );
   }
   if (issues.length === 0) {
+    const complete = coverage === 'full';
     return (
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, py: 2 }}>
-        <IconBadge icon="mdi:check-circle-outline" tone="success" />
+        <IconBadge
+          icon={complete ? 'mdi:check-circle-outline' : 'mdi:help-circle-outline'}
+          tone={complete ? 'success' : 'neutral'}
+        />
         <Box>
-          <Typography variant="subtitle2">Nothing needs attention</Typography>
+          <Typography variant="subtitle2">
+            {complete ? 'Nothing needs attention' : CLEAR_STATUS[coverage]}
+          </Typography>
           <Typography variant="body2" color="text.secondary">
-            {emptyText}
+            {complete
+              ? emptyText
+              : coverage === 'partial'
+              ? 'Only what your user may read was checked.'
+              : 'Nothing could be read, so nothing was checked.'}
           </Typography>
         </Box>
       </Box>

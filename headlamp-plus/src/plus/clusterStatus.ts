@@ -1,5 +1,7 @@
 /** Errors and warnings of a cluster, counted with the rules of the cluster overview. */
 import {
+  CLEAR_STATUS,
+  Coverage,
   Issue,
   nodeIssues,
   NodeJson,
@@ -35,8 +37,8 @@ export function clusterStatus(
   return { errors, warnings: issues.length - errors };
 }
 
-export function statusLabel(status: ClusterStatus): string {
-  if (status.errors + status.warnings === 0) return 'Healthy';
+export function statusLabel(status: ClusterStatus, coverage: Coverage = 'full'): string {
+  if (status.errors + status.warnings === 0) return CLEAR_STATUS[coverage];
   const part = (n: number, word: string) => (n ? `${n} ${word}${n === 1 ? '' : 's'}` : '');
   return [part(status.errors, 'error'), part(status.warnings, 'warning')]
     .filter(Boolean)

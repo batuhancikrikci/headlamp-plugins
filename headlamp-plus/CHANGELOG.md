@@ -4,6 +4,25 @@ All notable changes to the Headlamp Plus plugin are documented here. The format 
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the plugin uses
 [semantic versioning](https://semver.org/).
 
+## [0.3.2] — unreleased
+
+### Fixed
+
+- **Headlamp 0.47**: the light and dark toggle, "Use system theme" and the theme lists in the
+  settings switched to Headlamp's own themes. They now keep the plugin's light and dark theme,
+  and the lists offer only those.
+- With "Allowed namespaces" set in the cluster settings, the dashboards list the objects of those
+  namespaces. Before, they asked for the whole cluster and showed nothing to a user who may not
+  read it.
+- The dashboards and the health chip said "Healthy" to a user who may not read every list. They now
+  say "No issues found" when only a part could be read and "Unknown" when nothing could; the
+  tooltip of the chip names the lists that are missing.
+- The text of Headlamp's grey buttons, such as those of the Scale dialog, could not be read on the
+  dark theme.
+- The Cancel button of the create and edit dialogs could not be read on a dark theme: its text had
+  almost the colour of the dialog.
+- The guided setup dialog has a Cancel button; before, only the X in its corner closed it.
+
 ## [0.3.1] — 2026-12-07
 
 ### Fixed

@@ -85,14 +85,19 @@ function AllocationRow({
 
 export function NodeOverview({ node }: { node: NodeDetailJson }) {
   const name = node.metadata?.name ?? '';
+  // The allocation of a node is only right with the pods of every namespace.
   const pods = useApiList<NodePodJson & PodJson>(
-    `/api/v1/pods?fieldSelector=${encodeURIComponent(`spec.nodeName=${name}`)}`
+    `/api/v1/pods?fieldSelector=${encodeURIComponent(`spec.nodeName=${name}`)}`,
+    30_000,
+    { wholeCluster: true }
   );
   const nodeMetrics = useApiGet<MetricsJson>(
     `/apis/metrics.k8s.io/v1beta1/nodes/${encodeURIComponent(name)}`
   );
   const podMetrics = useApiList<Parameters<typeof usageFromMetrics>[0][number]>(
-    '/apis/metrics.k8s.io/v1beta1/pods'
+    '/apis/metrics.k8s.io/v1beta1/pods',
+    30_000,
+    { wholeCluster: true }
   );
   const status = listStatus([['Pods', pods]]);
   const podList = pods.data ?? [];
@@ -226,6 +231,7 @@ export function NodeOverview({ node }: { node: NodeDetailJson }) {
         <AttentionPanel
           issues={issues}
           pending={status.pending}
+          coverage={status.coverage}
           emptyText="The node is ready without pressure and no pod on it is failing."
         />
         <Panel title="Allocation" icon="mdi:gauge">

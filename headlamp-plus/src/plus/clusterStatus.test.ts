@@ -20,4 +20,10 @@ describe('clusterStatus', () => {
     expect(statusLabel({ errors: 1, warnings: 2 })).toBe('1 error · 2 warnings');
     expect(statusLabel({ errors: 0, warnings: 1 })).toBe('1 warning');
   });
+
+  it('is not healthy when lists could not be read', () => {
+    expect(statusLabel({ errors: 0, warnings: 0 }, 'partial')).toBe('No issues found');
+    expect(statusLabel({ errors: 0, warnings: 0 }, 'none')).toBe('Unknown');
+    expect(statusLabel({ errors: 1, warnings: 0 }, 'partial')).toBe('1 error');
+  });
 });

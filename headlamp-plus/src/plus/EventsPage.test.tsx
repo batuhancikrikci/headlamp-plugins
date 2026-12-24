@@ -18,7 +18,7 @@ vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
       ],
     }),
   },
-  K8s: { useCluster: () => 'test' },
+  K8s: { useCluster: () => 'test', cluster: { getAllowedNamespaces: () => [] } },
   Router: { createRouteURL: (name: string) => `/c/test/${name}` },
 }));
 vi.mock('@kinvolk/headlamp-plugin/lib/CommonComponents', () => ({ Link: () => null }));

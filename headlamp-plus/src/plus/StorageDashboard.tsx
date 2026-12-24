@@ -157,6 +157,7 @@ export function StorageDashboard() {
         <AttentionPanel
           issues={issues}
           pending={status.pending}
+          coverage={status.coverage}
           emptyText="Every claim is bound, no volume is released or failed, and no mounted volume is over 80% full."
         />
         <Panel title="Fullest volumes" icon="mdi:gauge">

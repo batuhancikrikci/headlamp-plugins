@@ -31,6 +31,7 @@ import {
   Panel,
   percent,
   plural,
+  readableItems,
   rowSx,
   ScrollArea,
   Stat,
@@ -40,6 +41,7 @@ import {
 } from './blocks';
 import {
   clusterCapacity,
+  coverageOf,
   formatCores,
   formatGiB,
   isNodeReady,
@@ -387,12 +389,17 @@ function EventsSection() {
 export function ClusterOverview() {
   const cluster = K8s.useCluster();
   const version = useKubernetesVersion(cluster);
-  const [nodes, nodesError] = Node.useList();
-  const [pods, podsError] = Pod.useList();
+  const [nodesList, nodesError] = Node.useList();
+  const [podsList, podsError] = Pod.useList();
   const [namespaces] = Namespace.useList();
-  const [deployments, deploymentsError] = Deployment.useList();
-  const [statefulSets, statefulSetsError] = StatefulSet.useList();
-  const [daemonSets, daemonSetsError] = DaemonSet.useList();
+  const [deploymentsList, deploymentsError] = Deployment.useList();
+  const [statefulSetsList, statefulSetsError] = StatefulSet.useList();
+  const [daemonSetsList, daemonSetsError] = DaemonSet.useList();
+  const nodes = readableItems(nodesList, nodesError);
+  const pods = readableItems(podsList, podsError);
+  const deployments = readableItems(deploymentsList, deploymentsError);
+  const statefulSets = readableItems(statefulSetsList, statefulSetsError);
+  const daemonSets = readableItems(daemonSetsList, daemonSetsError);
   const [metrics, metricsError] = Node.useMetrics();
 
   const workloads: WorkloadGroup[] = [
@@ -429,6 +436,9 @@ export function ClusterOverview() {
   const pending = lists
     .filter(([, items, error]) => items === null && !error)
     .map(([label]) => label);
+  const coverage = coverageOf(
+    lists.map(([, items, error]) => ({ failed: !!error, read: items !== null }))
+  );
 
   const { issues, objects } = React.useMemo(() => {
     const found: Issue[] = [];
@@ -504,7 +514,9 @@ export function ClusterOverview() {
       value: allWorkloads.length > 0 ? `${healthyWorkloads}/${allWorkloads.length}` : '—',
       caption:
         allWorkloads.length === 0
-          ? 'None yet'
+          ? workloads.some(group => group.items)
+            ? 'None yet'
+            : 'Not available'
           : healthyWorkloads === allWorkloads.length
           ? 'All ready'
           : `${allWorkloads.length - healthyWorkloads} degraded`,
@@ -576,6 +588,7 @@ export function ClusterOverview() {
           .join(' · ')}
         issues={issues}
         loading={loading}
+        coverage={coverage}
       />
 
       {forbidden.length > 0 && (
@@ -610,6 +623,7 @@ export function ClusterOverview() {
             issues={issues}
             objects={objects}
             pending={pending}
+            coverage={coverage}
             emptyText="Every node is ready and every workload has its replicas."
           />
         </Panel>

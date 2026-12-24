@@ -3,7 +3,7 @@
  * manager that changed them (kubectl, Helm, Argo CD, a controller…) from metadata.managedFields.
  * Status updates do not count; Secrets are not read.
  */
-import { ApiProxy, K8s } from '@kinvolk/headlamp-plugin/lib';
+import { K8s } from '@kinvolk/headlamp-plugin/lib';
 import {
   Box,
   Chip,
@@ -21,6 +21,7 @@ import { Change, CHANGE_SOURCES, ChangeObject, managerCounts, recentChanges } fr
 import { routeOf } from './eventsExplorer';
 import { age } from './format';
 import { DashboardShell, DataTable } from './shell';
+import { allowedNamespaces, ApiState, listPaths, listStatus, readList } from './useApi';
 
 const RANGES = [
   { label: '1h', ms: 60 * 60_000 },
@@ -28,30 +29,19 @@ const RANGES = [
   { label: '7d', ms: 7 * 24 * 60 * 60_000 },
 ];
 
-/** Every source list once a minute; lists that cannot be read are reported by kind. */
-function useSources(): { objects: ChangeObject[] | undefined; failed: string[] } {
+/** Every source list once a minute, undefined until the first read. */
+function useSources(): ApiState<ChangeObject[]>[] | undefined {
   const cluster = K8s.useCluster() || '';
-  const [state, setState] = React.useState<{ objects?: ChangeObject[]; failed: string[] }>({
-    failed: [],
-  });
+  const namespaces = allowedNamespaces(cluster).join('\n');
+  const [state, setState] = React.useState<ApiState<ChangeObject[]>[]>();
   React.useEffect(() => {
     let cancelled = false;
+    const allowed = namespaces ? namespaces.split('\n') : [];
     const load = async () => {
-      const results = await Promise.allSettled(
-        CHANGE_SOURCES.map(s =>
-          ApiProxy.request(s.path, cluster ? { cluster } : {}).then(
-            (list: { items?: ChangeObject[] }) =>
-              (list?.items ?? []).map(o => ({ ...o, kind: s.kind }))
-          )
-        )
+      const lists = await Promise.all(
+        CHANGE_SOURCES.map(s => readList<ChangeObject>(listPaths(s.path, allowed), cluster))
       );
-      if (cancelled) return;
-      setState({
-        objects: results.flatMap(r => (r.status === 'fulfilled' ? r.value : [])),
-        failed: results.flatMap((r, i) =>
-          r.status === 'rejected' ? [CHANGE_SOURCES[i].kind] : []
-        ),
-      });
+      if (!cancelled) setState(lists);
     };
     load();
     const timer = window.setInterval(load, 60_000);
@@ -59,12 +49,20 @@ function useSources(): { objects: ChangeObject[] | undefined; failed: string[] }
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [cluster]);
-  return { objects: state.objects, failed: state.failed };
+  }, [cluster, namespaces]);
+  return state;
 }
 
 export function ChangesPage() {
-  const { objects, failed } = useSources();
+  const sources = useSources();
+  const objects = React.useMemo(
+    () =>
+      sources?.flatMap((s, i) => (s.data ?? []).map(o => ({ ...o, kind: CHANGE_SOURCES[i].kind }))),
+    [sources]
+  );
+  const { forbidden, failed, coverage } = listStatus(
+    (sources ?? []).map((s, i) => [CHANGE_SOURCES[i].kind, s])
+  );
   const [sinceMs, setSinceMs] = React.useState(RANGES[1].ms);
   const [namespace, setNamespace] = React.useState('');
   const [manager, setManager] = React.useState('');
@@ -116,8 +114,9 @@ export function ChangesPage() {
       subtitle="Objects changed recently, and by which tool (from metadata.managedFields)"
       issues={[]}
       pending={objects ? [] : ['the objects']}
-      forbidden={[]}
+      forbidden={forbidden}
       failed={failed}
+      coverage={coverage}
     >
       <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'center' }}>
         <ToggleButtonGroup

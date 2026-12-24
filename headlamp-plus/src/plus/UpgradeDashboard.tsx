@@ -124,6 +124,7 @@ export function UpgradeDashboard() {
         <AttentionPanel
           issues={issues}
           pending={status.pending}
+          coverage={status.coverage}
           emptyText="Kubelets are within the supported skew, no budget blocks a drain and no deprecated API is requested."
         />
         <Panel title="Kubelet versions" icon="mdi:server">

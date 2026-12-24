@@ -9,7 +9,7 @@ import React from 'react';
 import { useHistory } from 'react-router-dom';
 import { NodeJson, PodJson, WorkloadJson } from '../overview/clusterHealth';
 import { clusterStatus, statusLabel } from './clusterStatus';
-import { useApiList } from './useApi';
+import { listStatus, useApiList } from './useApi';
 
 const MINUTE = 60_000;
 
@@ -21,6 +21,13 @@ function ClusterHealthChip() {
   const statefulSets = useApiList<WorkloadJson>('/apis/apps/v1/statefulsets', MINUTE);
   const daemonSets = useApiList<WorkloadJson>('/apis/apps/v1/daemonsets', MINUTE);
   if (nodes.data === undefined || pods.data === undefined) return null;
+  const { forbidden, failed, coverage } = listStatus([
+    ['Nodes', nodes],
+    ['Pods', pods],
+    ['Deployments', deployments],
+    ['Stateful Sets', statefulSets],
+    ['Daemon Sets', daemonSets],
+  ]);
   const status = clusterStatus({
     nodes: nodes.data ?? [],
     pods: pods.data ?? [],
@@ -28,17 +35,37 @@ function ClusterHealthChip() {
     statefulSets: statefulSets.data ?? [],
     daemonSets: daemonSets.data ?? [],
   });
-  const tone = status.errors ? 'error' : status.warnings ? 'warning' : 'success';
+  const tone = status.errors
+    ? 'error'
+    : status.warnings
+    ? 'warning'
+    : coverage === 'full'
+    ? 'success'
+    : 'default';
+  const unread = [...forbidden, ...failed];
   return (
-    <Tooltip title="Cluster health (checked every minute). Opens the cluster overview.">
+    <Tooltip
+      title={`Cluster health (checked every minute). ${
+        unread.length > 0 ? `Could not read: ${unread.join(', ')}. ` : ''
+      }Opens the cluster overview.`}
+    >
       <Chip
         size="small"
         variant="outlined"
         color={tone}
         icon={
-          <Icon icon={tone === 'success' ? 'mdi:check-circle' : 'mdi:alert-circle'} width={16} />
+          <Icon
+            icon={
+              tone === 'success'
+                ? 'mdi:check-circle'
+                : tone === 'default'
+                ? 'mdi:help-circle'
+                : 'mdi:alert-circle'
+            }
+            width={16}
+          />
         }
-        label={statusLabel(status)}
+        label={statusLabel(status, coverage)}
         onClick={() => history.push(Router.createRouteURL('Cluster'))}
         sx={{ mx: 1, fontWeight: 600 }}
       />

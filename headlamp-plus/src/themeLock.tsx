@@ -17,6 +17,14 @@ import { darkTheme, lightTheme } from './themes';
 const THEME_STORAGE_KEY = 'headlampThemePreference';
 /** Headlamp paints with this cached theme until plugins have registered theirs. */
 const THEME_CACHE_KEY = 'cached-current-theme';
+/**
+ * The pair Headlamp 0.47 switches between: the theme button in the sidebar and "Follow system
+ * appearance" take these, and without them Headlamp's own Light and Dark.
+ */
+const PREFERRED_THEME_KEYS = {
+  headlampPreferredLightTheme: THEME_LIGHT,
+  headlampPreferredDarkTheme: THEME_DARK,
+};
 /** More corrections than this within the window means another plugin is fighting over the theme. */
 const FUSE_LIMIT = 5;
 const FUSE_WINDOW_MS = 2000;
@@ -31,13 +39,19 @@ export function preferredTheme(): string {
   return prefersDark ? THEME_DARK : THEME_LIGHT;
 }
 
-/** Stores a plugin theme (the OS preference on first run) so the next start paints with it. */
+/**
+ * Stores a plugin theme (the OS preference on first run) so the next start paints with it,
+ * and makes the plugin themes the pair Headlamp switches between.
+ */
 export function persistTheme(): void {
   try {
     let name = localStorage.getItem(THEME_STORAGE_KEY) ?? '';
     if (!PLUGIN_THEMES.includes(name)) {
       name = preferredTheme();
       localStorage.setItem(THEME_STORAGE_KEY, name);
+    }
+    for (const [key, theme] of Object.entries(PREFERRED_THEME_KEYS)) {
+      localStorage.setItem(key, theme);
     }
     localStorage.setItem(
       THEME_CACHE_KEY,
@@ -70,6 +84,20 @@ export function hideForeignThemeCards(root: ParentNode = document): void {
       }
     })
   );
+}
+
+/**
+ * Leaves only the plugin themes in the "Preferred Light mode" and "Preferred Dark mode" menus of
+ * Settings (Headlamp 0.47). Menus that do not offer a plugin theme are not touched.
+ */
+export function hideForeignThemeOptions(root: ParentNode = document): void {
+  root.querySelectorAll('[role="listbox"]').forEach(menu => {
+    const options = Array.from(menu.querySelectorAll('[role="option"][data-value]'));
+    const isOwn = (option: Element) =>
+      PLUGIN_THEMES.includes(option.getAttribute('data-value') ?? '');
+    if (!options.some(isOwn)) return;
+    options.filter(o => !isOwn(o)).forEach(o => o.setAttribute(HIDDEN_ATTR, ''));
+  });
 }
 
 interface ThemeState {

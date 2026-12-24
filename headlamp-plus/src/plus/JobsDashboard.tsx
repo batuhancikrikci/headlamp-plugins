@@ -126,6 +126,7 @@ export function JobsDashboard() {
         <AttentionPanel
           issues={issues}
           pending={status.pending}
+          coverage={status.coverage}
           emptyText="No cron job missed a run or keeps failing, no run outlasts its schedule and no job failed."
         />
         <Panel title="Running jobs" icon="mdi:briefcase-clock-outline">
