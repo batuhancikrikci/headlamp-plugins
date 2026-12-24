@@ -4,6 +4,22 @@ All notable changes to the Monitoring plugin are documented here. The format fol
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the plugin uses
 [semantic versioning](https://semver.org/).
 
+## [0.5.3] — unreleased
+
+### Added
+
+- The settings are described by a schema (`headlamp.settingsSchema`). Headlamp 0.47 logged a warning
+  without one.
+
+### Fixed
+
+- For a user who may not read every kind, or when Prometheus could not be asked for its targets, the
+  overview said "Healthy". It now says "No issues found" when only a part could be read and
+  "Unknown" when nothing could.
+- The Cancel button of the create and edit dialogs could not be read on a dark theme: its text had
+  almost the colour of the dialog.
+- The guided setup dialog has a Cancel button; before, only the X in its corner closed it.
+
 ## [0.5.2] — 2026-12-18
 
 ### Fixed

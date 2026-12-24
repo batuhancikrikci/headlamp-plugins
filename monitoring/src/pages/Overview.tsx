@@ -48,6 +48,7 @@ import { ConfigResourceStatus, PromAlert, PromTarget, WorkloadStatus } from '../
 import { timeAgo } from '../utils/duration';
 import { amSilences, promAlerts, promRuntimeInfo, promTargets } from '../utils/monitoringApi';
 import { SelectableKind, summarizeTargets, workloadSelects } from '../utils/relations';
+import { CLEAR_STATUS, Visibility, visibilityOf } from '../utils/visibility';
 import { ScrapePoolSource } from './Targets';
 
 const { SectionBox, SimpleTable, Link } = CommonComponents;
@@ -689,12 +690,21 @@ function collectProblems(
   return problems.sort((x, y) => (x.severity === y.severity ? 0 : x.severity === 'error' ? -1 : 1));
 }
 
-function NeedsAttention({ problems }: { problems: Problem[] }) {
+function NeedsAttention({ problems, visibility }: { problems: Problem[]; visibility: Visibility }) {
   const { t } = useText();
 
   return (
     <SectionBox title={t('Needs Attention')}>
-      {problems.length === 0 ? (
+      {problems.length === 0 && visibility !== 'full' ? (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'text.secondary' }}>
+          <Icon icon="mdi:help-circle-outline" />
+          <Typography variant="body2">
+            {visibility === 'partial'
+              ? t('No issues found. Only what your user may read was checked.')
+              : t('Nothing could be read, so nothing was checked.')}
+          </Typography>
+        </Box>
+      ) : problems.length === 0 ? (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'success.main' }}>
           <Icon icon="mdi:check-circle" />
           <Typography variant="body2">
@@ -841,12 +851,15 @@ function Header({
   problems,
   loading,
   notInstalled,
+  visibility,
 }: {
   prometheus: Prometheus | null;
   versions: string[];
   problems: Problem[];
   loading: boolean;
   notInstalled: boolean;
+  /** Without problems, the status is "Healthy" only when everything could be read. */
+  visibility: Visibility;
 }) {
   const { t } = useText();
   const errors = problems.filter(p => p.severity === 'error').length;
@@ -856,13 +869,14 @@ function Header({
   const status = notInstalled
     ? t('Not installed')
     : problems.length === 0
-    ? t('Healthy')
+    ? t(CLEAR_STATUS[visibility])
     : [
         errors ? t('{{count}} error(s)', { count: errors }) : '',
         warnings ? t('{{count}} warning(s)', { count: warnings }) : '',
       ]
         .filter(Boolean)
         .join(' · ');
+  const unclear = !notInstalled && problems.length === 0 && visibility !== 'full';
   const version = prometheus?.spec.version;
   const namespace = prometheus?.metadata.namespace;
 
@@ -932,10 +946,19 @@ function Header({
       ) : (
         <Chip
           icon={
-            <Icon icon={tone === 'success' ? 'mdi:check-circle' : 'mdi:alert-circle'} width={18} />
+            <Icon
+              icon={
+                unclear
+                  ? 'mdi:help-circle'
+                  : tone === 'success'
+                  ? 'mdi:check-circle'
+                  : 'mdi:alert-circle'
+              }
+              width={18}
+            />
           }
           label={status}
-          color={tone}
+          color={unclear ? 'default' : tone}
           variant="outlined"
           sx={{ fontWeight: 600 }}
         />
@@ -989,6 +1012,11 @@ export default function Overview() {
   const versions = getServedVersions(cluster);
 
   const problems = collectProblems(visible, live.data, t);
+  // Scrape targets and the configuration reload are part of the checks, too.
+  const visibility = visibilityOf([
+    ...visible,
+    ...(prom.baseUrl ? [{ items: live.data?.targets ?? null, error: !!live.error }] : []),
+  ]);
   // Until the first list answers there is nothing to judge health on.
   const loading = summaries.every(s => s.items === null && !s.error);
 
@@ -1002,6 +1030,7 @@ export default function Overview() {
           problems={problems}
           loading={loading}
           notInstalled={notInstalled}
+          visibility={visibility}
         />
 
         {notInstalled ? (
@@ -1051,7 +1080,7 @@ export default function Overview() {
             </Grid>
           </Grid>
 
-          <NeedsAttention problems={problems} />
+          <NeedsAttention problems={problems} visibility={visibility} />
           <FiringAlerts live={live.data} hasPrometheus={!!prom.baseUrl} />
           <Components summaries={visible} />
           <RecentActivity summaries={visible} />

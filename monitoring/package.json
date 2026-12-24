@@ -1,6 +1,6 @@
 {
   "name": "monitoring",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "Headlamp plugin for managing kube-prometheus-stack (Prometheus Operator) resources",
   "keywords": [
     "headlamp",
@@ -33,6 +33,51 @@
     "extraDist": {
       "LICENSE": "LICENSE",
       "NOTICE": "NOTICE"
+    },
+    "settingsSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "refreshInterval": {
+          "type": "integer",
+          "title": "Refresh interval",
+          "description": "How often live data is refreshed, in seconds. 0 turns it off.",
+          "minimum": 0,
+          "default": 30
+        },
+        "clusters": {
+          "type": "object",
+          "title": "Clusters",
+          "description": "Settings per cluster, by cluster name.",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "prometheus": {
+                "type": "string",
+                "title": "Prometheus",
+                "description": "The Prometheus resource to use, as namespace/name. Empty picks one."
+              },
+              "alertmanager": {
+                "type": "string",
+                "title": "Alertmanager",
+                "description": "The Alertmanager resource to use, as namespace/name. Empty picks one."
+              },
+              "prometheusOverride": {
+                "type": "string",
+                "title": "Prometheus service",
+                "description": "A service to query instead, as [https://]namespace/service:port[/path-prefix]."
+              },
+              "alertmanagerOverride": {
+                "type": "string",
+                "title": "Alertmanager service",
+                "description": "A service to query instead, as [https://]namespace/service:port[/path-prefix]."
+              }
+            }
+          }
+        }
+      }
     }
   },
   "scripts": {
