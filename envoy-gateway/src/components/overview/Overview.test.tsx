@@ -55,6 +55,16 @@ describe('Envoy Gateway overview', () => {
     expect(screen.getByText('1 error(s) · 1 warning(s)')).toBeTruthy();
   });
 
+  it('does not call anything healthy that could not be read', () => {
+    renderIn(<Header apiVersions={[]} issues={[]} installed visibility="partial" />);
+    expect(screen.getByText('No issues found')).toBeTruthy();
+    renderIn(<Header apiVersions={[]} issues={[]} installed visibility="none" />);
+    expect(screen.getByText('Unknown')).toBeTruthy();
+    renderIn(<IssueList issues={[]} visibility="partial" />);
+    expect(screen.getByText('Only what your user may read was checked.')).toBeTruthy();
+    expect(screen.queryByText('Nothing needs attention')).toBeNull();
+  });
+
   it('lists the issues, or says nothing needs attention', () => {
     renderIn(<IssueList issues={issues} />);
     expect(screen.getByText('The Gateway is not programmed.')).toBeTruthy();

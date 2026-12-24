@@ -39,6 +39,7 @@ import {
 import { Health, summarizeStatus } from '../../utils/conditions';
 import { envoyProxyHealth, envoyProxyReferences } from '../../utils/envoyProxyStatus';
 import {
+  CLEAR_STATUS,
   collectIssues,
   componentHealth,
   ComponentStatus,
@@ -48,10 +49,13 @@ import {
   gatewaysOfClasses,
   isProgrammed,
   Issue,
+  isUnreadable,
   NamespaceCoverage,
   routesOfGateways,
   securityCoverage,
   summarizeConfig,
+  Visibility,
+  visibilityOf,
 } from '../../utils/overview';
 import { newResource } from '../../utils/templates';
 import {
@@ -222,12 +226,15 @@ export function Header({
   apiVersions,
   issues,
   installed,
+  visibility = 'full',
 }: {
   version?: string;
   namespace?: string;
   apiVersions: string[];
   issues: Issue[];
   installed: boolean;
+  /** Without issues, the status is "Healthy" only when everything could be read. */
+  visibility?: Visibility;
 }) {
   const { t } = useText();
   const errors = issues.filter(i => i.severity === 'error').length;
@@ -235,7 +242,7 @@ export function Header({
   const tone: Tone = errors > 0 ? 'error' : warnings > 0 ? 'warning' : 'success';
   const status =
     issues.length === 0
-      ? t('Healthy')
+      ? t(CLEAR_STATUS[visibility])
       : [
           errors ? t('{{count}} error(s)', { count: errors }) : '',
           warnings ? t('{{count}} warning(s)', { count: warnings }) : '',
@@ -283,10 +290,19 @@ export function Header({
       {installed && (
         <Chip
           icon={
-            <Icon icon={issues.length === 0 ? 'mdi:check-circle' : 'mdi:alert-circle'} width={18} />
+            <Icon
+              icon={
+                issues.length > 0
+                  ? 'mdi:alert-circle'
+                  : visibility === 'full'
+                  ? 'mdi:check-circle'
+                  : 'mdi:help-circle'
+              }
+              width={18}
+            />
           }
           label={status}
-          color={tone}
+          color={issues.length === 0 && visibility !== 'full' ? 'default' : tone}
           variant="outlined"
           sx={{ fontWeight: 600 }}
         />
@@ -347,9 +363,12 @@ export interface Stat {
   tone: Tone;
   /** Route name of the list page to open. */
   route?: string;
+  /** The user may not read the list behind it. */
+  unread?: boolean;
 }
 
 export function StatCard({ stat }: { stat: Stat }) {
+  const { t } = useText();
   const history = useHistory();
   const content = (
     <>
@@ -358,13 +377,13 @@ export function StatCard({ stat }: { stat: Stat }) {
           {stat.label}
         </Typography>
         <Typography variant="h4" component="div" sx={{ fontWeight: 700, lineHeight: 1.25 }}>
-          {stat.value}
+          {stat.unread ? '—' : stat.value}
         </Typography>
         <Typography variant="caption" color="text.secondary" component="div">
-          {stat.caption}
+          {stat.unread ? t('Unavailable') : stat.caption}
         </Typography>
       </Box>
-      <IconBadge icon={stat.icon} tone={stat.tone} />
+      <IconBadge icon={stat.icon} tone={stat.unread ? 'neutral' : stat.tone} />
     </>
   );
   const sx = {
@@ -396,16 +415,32 @@ export function StatCard({ stat }: { stat: Stat }) {
   );
 }
 
-export function IssueList({ issues }: { issues: Issue[] }) {
+export function IssueList({
+  issues,
+  visibility = 'full',
+}: {
+  issues: Issue[];
+  visibility?: Visibility;
+}) {
   const { t } = useText();
   if (issues.length === 0) {
+    const complete = visibility === 'full';
     return (
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, py: 2 }}>
-        <IconBadge icon="mdi:check-circle-outline" tone="success" />
+        <IconBadge
+          icon={complete ? 'mdi:check-circle-outline' : 'mdi:help-circle-outline'}
+          tone={complete ? 'success' : 'neutral'}
+        />
         <Box>
-          <Typography variant="subtitle2">{t('Nothing needs attention')}</Typography>
+          <Typography variant="subtitle2">
+            {complete ? t('Nothing needs attention') : t(CLEAR_STATUS[visibility])}
+          </Typography>
           <Typography variant="body2" color="text.secondary">
-            {t('All Envoy Gateway components and resources look healthy.')}
+            {complete
+              ? t('All Envoy Gateway components and resources look healthy.')
+              : visibility === 'partial'
+              ? t('Only what your user may read was checked.')
+              : t('Nothing could be read, so nothing was checked.')}
           </Typography>
         </Box>
       </Box>
@@ -985,8 +1020,26 @@ function Dashboard({ availability }: { availability: Availability }) {
     'Backend',
   ].flatMap(kind => lists[kind].list);
 
+  const allLists = [
+    controllers,
+    proxyDeployments,
+    proxyDaemonSets,
+    rateLimits,
+    gatewayClasses,
+    allGateways,
+    httpRoutes,
+    grpcRoutes,
+    ...Object.values(lists),
+  ];
+  const forbidden = allLists.some(l => (l.error as { status?: number } | null)?.status === 403);
+  const readList = (l: JsonList) => ({ items: l.loaded ? l.list : null, error: l.error });
+  const unread = (...of: JsonList[]) => of.map(readList).some(isUnreadable);
+  const visibility = visibilityOf(allLists.map(readList));
+
   const issues = collectIssues({
-    components: controllers.loaded ? [controller, proxy, rateLimit] : undefined,
+    // A Deployment that may not be read is not a missing controller.
+    components:
+      controllers.loaded && !unread(controllers) ? [controller, proxy, rateLimit] : undefined,
     gatewayClasses: gatewayClasses.list,
     gateways: allGateways.list,
     routes: [...httpRoutes.list, ...grpcRoutes.list],
@@ -1021,9 +1074,6 @@ function Dashboard({ availability }: { availability: Availability }) {
       ).health === 'success'
   ).length;
 
-  const forbidden = [controllers, gatewayClasses, allGateways, ...Object.values(lists)].some(
-    l => (l.error as { status?: number } | null)?.status === 403
-  );
   const trafficFailing = failing(['ClientTrafficPolicy', 'BackendTrafficPolicy']);
   const securityFailing = failing(['SecurityPolicy']);
   const extensionFailing = failing(['EnvoyExtensionPolicy', 'EnvoyPatchPolicy']);
@@ -1031,6 +1081,7 @@ function Dashboard({ availability }: { availability: Availability }) {
   const stats: Stat[] = [
     {
       id: 'gateways',
+      unread: unread(allGateways, gatewayClasses),
       label: t('Gateways'),
       icon: 'mdi:gate',
       tone: gateways.length > 0 && programmed < gateways.length ? 'warning' : 'success',
@@ -1039,6 +1090,7 @@ function Dashboard({ availability }: { availability: Availability }) {
     },
     {
       id: 'routes',
+      unread: unread(httpRoutes, grpcRoutes),
       label: t('Routes'),
       icon: 'mdi:routes',
       tone: 'info',
@@ -1052,6 +1104,7 @@ function Dashboard({ availability }: { availability: Availability }) {
       ? [
           {
             id: 'security',
+            unread: unread(lists.SecurityPolicy),
             label: t('Security policies'),
             icon: CRD_ICONS.SecurityPolicy,
             tone: (securityFailing > 0 ? 'error' : 'primary') as Tone,
@@ -1066,6 +1119,7 @@ function Dashboard({ availability }: { availability: Availability }) {
       : []),
     {
       id: 'traffic',
+      unread: unread(lists.ClientTrafficPolicy, lists.BackendTrafficPolicy),
       label: t('Traffic policies'),
       icon: CRD_ICONS.BackendTrafficPolicy,
       tone: trafficFailing > 0 ? 'error' : 'primary',
@@ -1081,6 +1135,7 @@ function Dashboard({ availability }: { availability: Availability }) {
     },
     {
       id: 'extensions',
+      unread: unread(lists.EnvoyExtensionPolicy, lists.EnvoyPatchPolicy, lists.HTTPRouteFilter),
       label: t('Extensions'),
       icon: CRD_ICONS.EnvoyExtensionPolicy,
       tone: extensionFailing > 0 ? 'error' : 'info',
@@ -1096,6 +1151,7 @@ function Dashboard({ availability }: { availability: Availability }) {
     },
     {
       id: 'proxies',
+      unread: unread(lists.EnvoyProxy),
       label: t('Proxy configurations'),
       icon: CRD_ICONS.EnvoyProxy,
       tone: 'info',
@@ -1133,6 +1189,7 @@ function Dashboard({ availability }: { availability: Availability }) {
         apiVersions={apiVersions}
         issues={issues}
         installed
+        visibility={visibility}
       />
 
       {forbidden && (
@@ -1207,7 +1264,7 @@ function Dashboard({ availability }: { availability: Availability }) {
             )
           }
         >
-          <IssueList issues={issues} />
+          <IssueList issues={issues} visibility={visibility} />
         </Panel>
         <Panel title={t('Route protection')} icon="mdi:shield-check-outline">
           {!httpRoutes.loaded || !lists.SecurityPolicy.loaded ? (
