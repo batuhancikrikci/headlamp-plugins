@@ -262,9 +262,7 @@ export function ResourceEditor({
           )}
         </DialogContent>
         <DialogActions sx={{ px: 3, py: 1.5 }}>
-          <Button onClick={requestClose} color="secondary">
-            {t('Cancel')}
-          </Button>
+          <Button onClick={requestClose}>{t('Cancel')}</Button>
           {showDialogSubmit && (
             <Button
               variant="contained"

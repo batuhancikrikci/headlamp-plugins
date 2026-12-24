@@ -2,7 +2,9 @@ import { Icon } from '@iconify/react';
 import {
   Alert,
   Box,
+  Button,
   Dialog,
+  DialogActions,
   DialogContent,
   DialogTitle,
   IconButton,
@@ -197,6 +199,11 @@ export function SetupWizardDialog({
           allErrors={errors}
         />
       </DialogContent>
+      <DialogActions sx={{ px: 3, py: 1.5 }}>
+        <Button onClick={onClose} disabled={submitting}>
+          {failed ? t('Close') : t('Cancel')}
+        </Button>
+      </DialogActions>
     </Dialog>
   );
 }
