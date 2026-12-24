@@ -23,13 +23,15 @@ export function useCiliumInstall(): InstallState {
   const Pod = K8s.ResourceClasses.Pod;
   const [apps, appsError] = Pod.useList({ labelSelector: K8S_APP_SELECTOR });
   const [operators, operatorsError] = Pod.useList({ labelSelector: OPERATOR_SELECTOR });
+  // Headlamp returns a list that could not be read as an empty one with an error. Only report an
+  // error when nothing could be read at all.
+  const unread = !!appsError && !apps?.length && !!operatorsError && !operators?.length;
   const install = React.useMemo(() => {
-    if (!apps && !operators) return undefined;
+    if (unread || (!apps && !operators)) return undefined;
     const pods = [...((apps || []) as PodObject[]), ...((operators || []) as PodObject[])];
     return summarizeInstall(pods.map(p => p.jsonData));
-  }, [apps, operators]);
-  // Only report an error when nothing could be read at all.
-  const error = !apps && !operators ? appsError || operatorsError : null;
+  }, [apps, operators, unread]);
+  const error = unread ? appsError : null;
   return { install, error };
 }
 

@@ -67,6 +67,16 @@ describe('Cilium overview', () => {
     expect(screen.getByText('Nothing needs attention')).toBeTruthy();
   });
 
+  it('does not call anything healthy that could not be read', () => {
+    renderIn(<Header install={undefined} issues={[]} visibility="partial" />);
+    expect(screen.getByText('No issues found')).toBeTruthy();
+    renderIn(<Header install={undefined} issues={[]} visibility="none" />);
+    expect(screen.getByText('Unknown')).toBeTruthy();
+    renderIn(<IssueList issues={[]} visibility="partial" />);
+    expect(screen.getByText('Only what your user may read was checked.')).toBeTruthy();
+    expect(screen.queryByText('Nothing needs attention')).toBeNull();
+  });
+
   it('lists every issue with its message', () => {
     renderIn(<IssueList issues={issues} />);
     expect(screen.getByText('cilium-c')).toBeTruthy();

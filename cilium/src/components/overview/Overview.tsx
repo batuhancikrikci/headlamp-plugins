@@ -53,12 +53,16 @@ import { groupURL, listURL } from '../common/Views';
 import { BGP_SETUP, EDITING, LB_SETUP } from '../editing';
 import {
   bgpStats,
+  CLEAR_STATUS,
   collectIssues,
   endpointStats,
   Issue,
+  isUnreadable,
   NamespaceCoverage,
   namespaceCoverage,
   poolStats,
+  Visibility,
+  visibilityOf,
 } from './overview';
 
 type Tone = 'primary' | 'success' | 'warning' | 'error' | 'info';
@@ -176,14 +180,23 @@ function componentHealth(component: ComponentStatus): Health {
   return component.ready === 0 ? 'error' : 'warning';
 }
 
-export function Header({ install, issues }: { install?: InstallStatus; issues: Issue[] }) {
+export function Header({
+  install,
+  issues,
+  visibility = 'full',
+}: {
+  install?: InstallStatus;
+  issues: Issue[];
+  /** Without issues, the status is "Healthy" only when everything could be read. */
+  visibility?: Visibility;
+}) {
   const { t } = useText();
   const errors = issues.filter(i => i.severity === 'error').length;
   const warnings = issues.length - errors;
   const tone: Tone = errors > 0 ? 'error' : warnings > 0 ? 'warning' : 'success';
   const status =
     issues.length === 0
-      ? t('Healthy')
+      ? t(CLEAR_STATUS[visibility])
       : [
           errors ? t('{{count}} error(s)', { count: errors }) : '',
           warnings ? t('{{count}} warning(s)', { count: warnings }) : '',
@@ -228,10 +241,19 @@ export function Header({ install, issues }: { install?: InstallStatus; issues: I
       </Box>
       <Chip
         icon={
-          <Icon icon={issues.length === 0 ? 'mdi:check-circle' : 'mdi:alert-circle'} width={18} />
+          <Icon
+            icon={
+              issues.length > 0
+                ? 'mdi:alert-circle'
+                : visibility === 'full'
+                ? 'mdi:check-circle'
+                : 'mdi:help-circle'
+            }
+            width={18}
+          />
         }
         label={status}
-        color={tone}
+        color={issues.length === 0 && visibility !== 'full' ? 'default' : tone}
         variant="outlined"
         sx={{ fontWeight: 600 }}
       />
@@ -318,9 +340,12 @@ export interface Stat {
   icon: string;
   tone: Tone;
   to?: string;
+  /** The user may not read the list behind it. */
+  unread?: boolean;
 }
 
 export function StatCard({ stat }: { stat: Stat }) {
+  const { t } = useText();
   const history = useHistory();
   const content = (
     <>
@@ -329,13 +354,13 @@ export function StatCard({ stat }: { stat: Stat }) {
           {stat.label}
         </Typography>
         <Typography variant="h4" component="div" sx={{ fontWeight: 700, lineHeight: 1.25 }}>
-          {stat.value}
+          {stat.unread ? '—' : stat.value}
         </Typography>
         <Typography variant="caption" color="text.secondary" component="div">
-          {stat.caption}
+          {stat.unread ? t('Unavailable') : stat.caption}
         </Typography>
       </Box>
-      <IconBadge icon={stat.icon} tone={stat.tone} />
+      <IconBadge icon={stat.icon} tone={stat.unread ? 'neutral' : stat.tone} />
     </>
   );
   const sx = {
@@ -366,16 +391,32 @@ export function StatCard({ stat }: { stat: Stat }) {
   );
 }
 
-export function IssueList({ issues }: { issues: Issue[] }) {
+export function IssueList({
+  issues,
+  visibility = 'full',
+}: {
+  issues: Issue[];
+  visibility?: Visibility;
+}) {
   const { t } = useText();
   if (issues.length === 0) {
+    const complete = visibility === 'full';
     return (
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, py: 2 }}>
-        <IconBadge icon="mdi:check-circle-outline" tone="success" />
+        <IconBadge
+          icon={complete ? 'mdi:check-circle-outline' : 'mdi:help-circle-outline'}
+          tone={complete ? 'success' : 'neutral'}
+        />
         <Box>
-          <Typography variant="subtitle2">{t('Nothing needs attention')}</Typography>
+          <Typography variant="subtitle2">
+            {complete ? t('Nothing needs attention') : t(CLEAR_STATUS[visibility])}
+          </Typography>
           <Typography variant="body2" color="text.secondary">
-            {t('All Cilium components and resources look healthy.')}
+            {complete
+              ? t('All Cilium components and resources look healthy.')
+              : visibility === 'partial'
+              ? t('Only what your user may read was checked.')
+              : t('Nothing could be read, so nothing was checked.')}
           </Typography>
         </Box>
       </Box>
@@ -728,7 +769,13 @@ function InventoryRow({ info, available }: { info: CRDInfo; available: boolean }
   const { t } = useText();
   const history = useHistory();
   const { items, error } = useCiliumList<unknown>(info.kind);
-  const count = !available ? '—' : error && !items ? '?' : items === null ? '…' : items.length;
+  const count = !available
+    ? '—'
+    : isUnreadable({ items, error })
+    ? '?'
+    : items === null
+    ? '…'
+    : items.length;
   return (
     <Tooltip
       title={available ? t(info.description) : t('This CRD is not installed')}
@@ -915,14 +962,33 @@ function Dashboard({ availability }: { availability: Availability }) {
   const loaded = (ready: boolean, value: React.ReactNode) => (ready ? value : '…');
   const bgpEnabled = !bgpClusterConfigs.missing && (bgpClusterConfigs.items || []).length > 0;
   const lbEnabled = !pools.missing && (pools.items || []).length > 0;
-  const forbidden = [cnps, endpoints, identities].some(
-    l => !!l.error && !l.items && (l.error as { status?: number }).status === 403
-  );
+  const lists = [
+    cnps,
+    ccnps,
+    endpoints,
+    identities,
+    ciliumNodes,
+    bgpClusterConfigs,
+    bgpPeerConfigs,
+    bgpNodeConfigs,
+    pools,
+    egressPolicies,
+    services,
+    nodes,
+  ].filter(l => !l.missing);
+  // Pods that are not visible to the user count as unread, too.
+  const podsUnread = installError || (install && !install.found);
+  const visibility = visibilityOf([
+    ...lists,
+    { items: install?.found ? [install] : null, error: podsUnread },
+  ]);
+  const forbidden = lists.some(l => (l.error as { status?: number } | null)?.status === 403);
   const errorCount = issues.filter(i => i.severity === 'error').length;
 
   const stats: Stat[] = [
     {
       id: 'policies',
+      unread: isUnreadable(cnps) || isUnreadable(ccnps),
       label: t('Network policies'),
       icon: 'mdi:shield-lock-outline',
       tone: 'primary',
@@ -935,6 +1001,7 @@ function Dashboard({ availability }: { availability: Availability }) {
     },
     {
       id: 'endpoints',
+      unread: isUnreadable(endpoints),
       label: t('Endpoints'),
       icon: 'mdi:lan-connect',
       tone: eStats.notReady > 0 ? 'warning' : 'success',
@@ -945,6 +1012,7 @@ function Dashboard({ availability }: { availability: Availability }) {
     },
     {
       id: 'identities',
+      unread: isUnreadable(identities),
       label: t('Identities'),
       icon: 'mdi:card-account-details-outline',
       tone: 'info',
@@ -954,6 +1022,7 @@ function Dashboard({ availability }: { availability: Availability }) {
     },
     {
       id: 'nodes',
+      unread: isUnreadable(ciliumNodes),
       label: t('Cilium nodes'),
       icon: 'mdi:server-network',
       tone: 'info',
@@ -965,6 +1034,7 @@ function Dashboard({ availability }: { availability: Availability }) {
       ? [
           {
             id: 'bgp',
+            unread: isUnreadable(bgpNodeConfigs),
             label: t('BGP sessions'),
             icon: 'mdi:router-network',
             tone: (bStats.established < bStats.sessions ? 'error' : 'success') as Tone,
@@ -1005,7 +1075,7 @@ function Dashboard({ availability }: { availability: Availability }) {
   return (
     // Bottom padding keeps the last panel clear of the window edge.
     <Box sx={{ display: 'grid', gap: 2, px: { xs: 1, md: 2 }, pt: 2, pb: 8 }}>
-      <Header install={install} issues={issues} />
+      <Header install={install} issues={issues} visibility={visibility} />
 
       {forbidden && (
         <Alert severity="warning" icon={<Icon icon="mdi:shield-lock-outline" />}>
@@ -1043,10 +1113,10 @@ function Dashboard({ availability }: { availability: Availability }) {
             )
           }
         >
-          <IssueList issues={issues} />
+          <IssueList issues={issues} visibility={visibility} />
         </Panel>
         <Panel title={t('Policy coverage')} icon="mdi:shield-check-outline">
-          {endpoints.error && !endpoints.items ? (
+          {isUnreadable(endpoints) ? (
             <ErrorState error={endpoints.error} what={t('Cilium endpoints')} />
           ) : endpoints.items === null ? (
             <CircularProgress size={20} />
