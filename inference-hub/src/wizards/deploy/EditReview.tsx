@@ -93,6 +93,7 @@ export function EditReview({
   notes,
   disabledReason,
   onSaved,
+  onCancel,
 }: {
   live: KubeJson;
   original: DeployForm;
@@ -100,6 +101,8 @@ export function EditReview({
   notes: string[];
   disabledReason?: string;
   onSaved: () => void;
+  /** Shows a Cancel button next to the save button. */
+  onCancel?: () => void;
 }) {
   const [open, setOpen] = React.useState(false);
   const before = React.useMemo(() => writableCopy(live), [live]);
@@ -157,14 +160,17 @@ export function EditReview({
         </Alert>
       )}
       <Box>
-        <Button
-          variant="contained"
-          startIcon={<Icon icon="mdi:content-save-outline" />}
-          disabled={unchanged || !!disabledReason}
-          onClick={() => setOpen(true)}
-        >
-          {t('Review YAML and save')}
-        </Button>
+        <Box sx={{ display: 'flex', gap: 1 }}>
+          <Button
+            variant="contained"
+            startIcon={<Icon icon="mdi:content-save-outline" />}
+            disabled={unchanged || !!disabledReason}
+            onClick={() => setOpen(true)}
+          >
+            {t('Review YAML and save')}
+          </Button>
+          {onCancel && <Button onClick={onCancel}>{t('Cancel')}</Button>}
+        </Box>
         {disabledReason && (
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
             {disabledReason}

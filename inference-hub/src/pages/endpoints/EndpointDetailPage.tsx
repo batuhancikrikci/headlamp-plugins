@@ -1,6 +1,6 @@
 import { Icon } from '@iconify/react';
 import { Router } from '@kinvolk/headlamp-plugin/lib';
-import { SectionBox } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
+import { BackLink, SectionBox } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
 import { Box, Button, Chip, Paper, Tab, Tabs, Typography } from '@mui/material';
 import { useSnackbar } from 'notistack';
 import React from 'react';
@@ -381,10 +381,13 @@ export function EndpointDetailPage() {
   }>();
   const id = RESOURCE_BY_SLUG[slug] || 'llminferenceservices';
   return (
-    <DiscoveryGate title={name} anyOf={[id]}>
-      {discovery => (
-        <EndpointBody discovery={discovery} slug={slug} namespace={namespace} name={name} />
-      )}
-    </DiscoveryGate>
+    <>
+      <BackLink to={Router.createRouteURL(PAGES.endpoints.name)} />
+      <DiscoveryGate title={name} anyOf={[id]}>
+        {discovery => (
+          <EndpointBody discovery={discovery} slug={slug} namespace={namespace} name={name} />
+        )}
+      </DiscoveryGate>
+    </>
   );
 }

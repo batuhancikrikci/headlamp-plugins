@@ -4,6 +4,29 @@ All notable changes to the Inference Hub plugin are documented here. The format 
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the plugin uses
 [semantic versioning](https://semver.org/).
 
+## [0.8.1] — unreleased
+
+### Added
+
+- The deploy wizard and the edit pages of an endpoint have a link back and a Cancel button: from an
+  edit page to the endpoint, from the deploy wizard to the endpoints or to the catalog entry it was
+  opened from. The details pages of endpoints, catalog entries and serving profiles link back to
+  their list, and the dialogs for a catalog model, a serving profile and priority classes have a
+  Cancel button.
+- The settings are described by a schema (`headlamp.settingsSchema`). Headlamp 0.47 logged a warning
+  without one.
+
+### Fixed
+
+- With "Allowed namespaces" set in the cluster settings, the pages list the endpoints, routes, pods
+  and other objects of those namespaces. Before, they asked for the whole cluster and showed
+  nothing to a user who may not read it.
+- The Command Center no longer says "Healthy" or "No endpoints" when some endpoints could not be
+  read; it says "No issues found" or "Unknown".
+- The Cancel button of the create and edit dialogs could not be read on a dark theme: its text had
+  almost the colour of the dialog.
+- The guided setup dialog has a Cancel button; before, only the X in its corner closed it.
+
 ## [0.8.0] — 2026-12-18
 
 ### Added

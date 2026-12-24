@@ -84,17 +84,22 @@ export interface PlatformStatus {
   label: string;
 }
 
-/** Overall status shown in the Command Center banner; the worst endpoint state wins. */
+/**
+ * Overall status shown in the Command Center banner; the worst endpoint state wins. It is only
+ * "Healthy" when every endpoint could be read (`incomplete` is false).
+ */
 export function platformStatus(
   counts: Record<Health, number>,
-  notInstalled: boolean
+  notInstalled: boolean,
+  incomplete = false
 ): PlatformStatus {
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
   if (notInstalled) return { tone: 'default', label: 'Not installed' };
   if (counts.failed > 0) return { tone: 'error', label: `${counts.failed} failing` };
   if (counts.unknown > 0) return { tone: 'warning', label: `${counts.unknown} unknown` };
   if (counts.progressing > 0) return { tone: 'info', label: `${counts.progressing} deploying` };
-  if (total === 0) return { tone: 'default', label: 'No endpoints' };
+  if (total === 0) return { tone: 'default', label: incomplete ? 'Unknown' : 'No endpoints' };
+  if (incomplete) return { tone: 'default', label: 'No issues found' };
   return { tone: 'success', label: 'Healthy' };
 }
 

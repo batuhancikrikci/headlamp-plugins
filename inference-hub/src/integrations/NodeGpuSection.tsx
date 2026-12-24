@@ -13,8 +13,10 @@ import { featuresOf, useSettings } from '../settings/settings';
 import { formatBytes } from '../utils/quantity';
 
 function NodeGpuSectionBody({ node }: { node: NodeJson }) {
+  // The GPUs in use on a node are only right with the pods of every namespace.
   const pods = useCoreList<PodJson>('v1', 'pods', true, {
     fieldSelector: `spec.nodeName=${node.metadata.name},status.phase!=Succeeded,status.phase!=Failed`,
+    wholeCluster: true,
   });
   const dcgm = usePromInstant(DCGM_QUERIES);
   const [gpuNode] = React.useMemo(() => buildInventory([node], pods.items), [node, pods.items]);

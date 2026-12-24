@@ -73,6 +73,10 @@ describe('overview helpers', () => {
     });
     expect(platformStatus(healthCounts([]), false).label).toBe('No endpoints');
     expect(platformStatus(healthCounts([]), true).label).toBe('Not installed');
+    // Not every endpoint could be read.
+    expect(platformStatus(counts, false, true).label).toBe('No issues found');
+    expect(platformStatus(healthCounts([]), false, true).label).toBe('Unknown');
+    expect(platformStatus({ ...counts, failed: 1 }, false, true).label).toBe('1 failing');
   });
 
   it('keeps only warnings about the AI platform, newest first', () => {

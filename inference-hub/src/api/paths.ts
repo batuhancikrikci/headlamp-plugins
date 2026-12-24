@@ -7,6 +7,24 @@ export interface ListOptions {
   namespace?: string;
   labelSelector?: string;
   fieldSelector?: string;
+  /** Ignore the allowed namespaces, for numbers that are wrong without the other namespaces. */
+  wholeCluster?: boolean;
+}
+
+/**
+ * The list requests for this user: with "Allowed namespaces" set for the cluster, a list of all
+ * namespaces becomes one per allowed namespace like in Headlamp's own lists, because such users
+ * may not list the kind in the whole cluster.
+ */
+export function scopedLists(
+  namespaced: boolean,
+  opts: ListOptions,
+  allowedNamespaces: string[]
+): ListOptions[] {
+  if (!namespaced || opts.namespace || opts.wholeCluster || allowedNamespaces.length === 0) {
+    return [opts];
+  }
+  return allowedNamespaces.map(namespace => ({ ...opts, namespace }));
 }
 
 function query(opts: ListOptions): string {

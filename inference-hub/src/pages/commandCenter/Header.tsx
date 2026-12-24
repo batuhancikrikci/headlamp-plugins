@@ -66,7 +66,13 @@ export function Header({
       <Chip
         icon={
           <Icon
-            icon={status.tone === 'success' ? 'mdi:check-circle' : 'mdi:alert-circle'}
+            icon={
+              status.tone === 'success'
+                ? 'mdi:check-circle'
+                : status.tone === 'default'
+                ? 'mdi:help-circle'
+                : 'mdi:alert-circle'
+            }
             width={18}
           />
         }

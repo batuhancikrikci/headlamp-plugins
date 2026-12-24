@@ -1,6 +1,7 @@
 import { Icon } from '@iconify/react';
 import { Router } from '@kinvolk/headlamp-plugin/lib';
 import {
+  BackLink,
   DateLabel,
   Link,
   NameValueTable,
@@ -402,8 +403,11 @@ function EntryBody({ discovery, name }: { discovery: Discovery; name: string }) 
 export function CatalogEntryPage() {
   const { name } = useParams<{ name: string }>();
   return (
-    <DiscoveryGate title={name} anyOf={['localmodelcaches']}>
-      {discovery => <EntryBody discovery={discovery} name={name} />}
-    </DiscoveryGate>
+    <>
+      <BackLink to={Router.createRouteURL(PAGES.catalog.name)} />
+      <DiscoveryGate title={name} anyOf={['localmodelcaches']}>
+        {discovery => <EntryBody discovery={discovery} name={name} />}
+      </DiscoveryGate>
+    </>
   );
 }

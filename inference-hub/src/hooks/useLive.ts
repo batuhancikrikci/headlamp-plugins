@@ -1,11 +1,11 @@
 import React from 'react';
 import { locationsOf, ResourceLocation } from '../api/discovery';
 import { ApiError, getSnapshot, isForbidden, refresh, Snapshot, subscribe } from '../api/liveStore';
-import { coreListPath, customListPath, ListOptions } from '../api/paths';
+import { coreListPath, customListPath, ListOptions, scopedLists } from '../api/paths';
 import { ResourceId, RESOURCES } from '../resources/definitions';
 import { KubeJson, KubeList } from '../resources/types';
 import { refreshMs, useSettings } from '../settings/settings';
-import { useCurrentCluster } from './useCluster';
+import { useAllowedNamespaces, useCurrentCluster } from './useCluster';
 import { useDiscovery } from './useDiscovery';
 
 /**
@@ -51,8 +51,9 @@ export interface ResourceListResult<T> {
   notInstalled: boolean;
   /** Discovery itself failed. */
   discoveryError?: string;
-  /** Errors per location (a partial result is still returned). */
+  /** Errors per location and namespace (a partial result is still returned). */
   errors: ApiError[];
+  /** The user may not read any of it. */
   forbidden: boolean;
   locations: ResourceLocation[];
   refetch: () => void;
@@ -69,7 +70,8 @@ function withTypeMeta<T extends KubeJson>(
 }
 
 /**
- * Lists an Inference Hub custom resource from every API group/version it is served at.
+ * Lists an Inference Hub custom resource from every API group/version it is served at, in the
+ * allowed namespaces when the user is limited to some.
  * Pass `null` as namespace to skip the request (e.g. until a namespace is chosen).
  */
 export function useResourceList<T extends KubeJson = KubeJson>(
@@ -79,14 +81,22 @@ export function useResourceList<T extends KubeJson = KubeJson>(
 ): ResourceListResult<T> {
   const def = RESOURCES[id];
   const state = useDiscovery();
+  const allowed = useAllowedNamespaces();
   const locations =
     state.status === 'ready' ? locationsOf(state.discovery, id) : ([] as ResourceLocation[]);
-  const paths = opts ? locations.map(l => customListPath(def, l, opts)) : [];
+  const lists = opts
+    ? locations.flatMap(l =>
+        scopedLists(def.namespaced, opts, allowed).map(o => ({
+          apiVersion: l.apiVersion,
+          path: customListPath(def, l, o),
+        }))
+      )
+    : [];
+  const paths = lists.map(l => l.path);
   const { snapshots, refetch } = useLivePaths<KubeList<T>>(paths, intervalMs);
 
   const items = React.useMemo(
-    () =>
-      snapshots.flatMap((s, i) => withTypeMeta(s.data?.items, locations[i].apiVersion, def.kind)),
+    () => snapshots.flatMap((s, i) => withTypeMeta(s.data?.items, lists[i].apiVersion, def.kind)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [snapshots.map(s => s.updatedAt).join(','), paths.join(',')]
   );
@@ -98,7 +108,7 @@ export function useResourceList<T extends KubeJson = KubeJson>(
     notInstalled: state.status === 'ready' && locations.length === 0,
     discoveryError: state.status === 'error' ? state.error : undefined,
     errors,
-    forbidden: errors.length > 0 && errors.every(isForbidden),
+    forbidden: snapshots.length > 0 && snapshots.every(s => isForbidden(s.error)),
     locations,
     refetch,
   };
@@ -112,13 +122,23 @@ export function useCoreList<T extends KubeJson = KubeJson>(
   opts: ListOptions | null = {},
   intervalMs?: number
 ) {
-  const path = opts ? coreListPath(apiVersion, plural, namespaced, opts) : null;
-  const snapshot = useLivePath<KubeList<T>>(path, intervalMs);
+  const allowed = useAllowedNamespaces();
+  const paths = opts
+    ? scopedLists(namespaced, opts, allowed).map(o =>
+        coreListPath(apiVersion, plural, namespaced, o)
+      )
+    : [];
+  const { snapshots, refetch } = useLivePaths<KubeList<T>>(paths, intervalMs);
+  const items = React.useMemo(
+    () => snapshots.flatMap(s => s.data?.items || []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [snapshots.map(s => s.updatedAt).join(','), paths.join(',')]
+  );
   return {
-    items: snapshot.data?.items || [],
-    loading: snapshot.loading && !!path,
-    error: snapshot.error,
-    forbidden: isForbidden(snapshot.error),
-    refetch: snapshot.refetch,
+    items,
+    loading: snapshots.some(s => s.loading),
+    error: snapshots.find(s => s.error)?.error,
+    forbidden: snapshots.length > 0 && snapshots.every(s => isForbidden(s.error)),
+    refetch,
   };
 }

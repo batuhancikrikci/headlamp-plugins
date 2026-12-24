@@ -260,6 +260,7 @@ export function AddModelDialog({
         )}
       </DialogContent>
       <DialogActions>
+        <Button onClick={onClose}>{t('Cancel')}</Button>
         {stage === 'yaml' ? (
           <Button onClick={() => setStage('form')} startIcon={<Icon icon="mdi:arrow-left" />}>
             {t('Back to form')}

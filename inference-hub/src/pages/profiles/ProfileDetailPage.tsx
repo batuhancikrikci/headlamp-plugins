@@ -1,6 +1,7 @@
 import { Icon } from '@iconify/react';
 import { Router } from '@kinvolk/headlamp-plugin/lib';
 import {
+  BackLink,
   DateLabel,
   Link,
   NameValueTable,
@@ -242,8 +243,11 @@ function ProfileBody({
 export function ProfileDetailPage() {
   const { namespace, name } = useParams<{ namespace: string; name: string }>();
   return (
-    <DiscoveryGate title={name} anyOf={['llminferenceserviceconfigs']}>
-      {discovery => <ProfileBody discovery={discovery} namespace={namespace} name={name} />}
-    </DiscoveryGate>
+    <>
+      <BackLink to={Router.createRouteURL(PAGES.profiles.name)} />
+      <DiscoveryGate title={name} anyOf={['llminferenceserviceconfigs']}>
+        {discovery => <ProfileBody discovery={discovery} namespace={namespace} name={name} />}
+      </DiscoveryGate>
+    </>
   );
 }

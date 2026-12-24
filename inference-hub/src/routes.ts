@@ -58,6 +58,10 @@ export function endpointEditUrl(slug: EndpointSlug, namespace: string, name: str
   return Router.createRouteURL(DETAIL_PAGES.endpointEdit.name, { slug, namespace, name });
 }
 
+export function catalogEntryUrl(name: string) {
+  return Router.createRouteURL(DETAIL_PAGES.catalogEntry.name, { name });
+}
+
 export function playgroundUrl(targetId: string) {
   return `${Router.createRouteURL(PAGES.playground.name)}?target=${encodeURIComponent(targetId)}`;
 }

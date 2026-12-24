@@ -2,7 +2,9 @@ import { Icon } from '@iconify/react';
 import {
   Alert,
   Box,
+  Button,
   Dialog,
+  DialogActions,
   DialogContent,
   DialogTitle,
   FormControlLabel,
@@ -233,6 +235,9 @@ function ExistingClasses({
             />
           )}
         </DialogContent>
+        <DialogActions>
+          <Button onClick={close}>{t('Cancel')}</Button>
+        </DialogActions>
       </Dialog>
     </Box>
   );

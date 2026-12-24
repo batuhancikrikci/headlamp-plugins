@@ -1,5 +1,10 @@
 import { Icon } from '@iconify/react';
-import { NameValueTable, SectionBox } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
+import { Router } from '@kinvolk/headlamp-plugin/lib';
+import {
+  BackLink,
+  NameValueTable,
+  SectionBox,
+} from '@kinvolk/headlamp-plugin/lib/CommonComponents';
 import { Alert, Box, Button, Grid, Step, StepButton, Stepper, Typography } from '@mui/material';
 import React from 'react';
 import { useHistory, useLocation, useParams } from 'react-router-dom';
@@ -20,7 +25,7 @@ import { RESOURCES } from '../../resources/definitions';
 import { EndpointSlug } from '../../resources/endpoint';
 import { hasClients, PRIORITY_CLASSES } from '../../resources/priorityClasses';
 import { KubeJson } from '../../resources/types';
-import { endpointUrl } from '../../routes';
+import { catalogEntryUrl, endpointUrl, PAGES } from '../../routes';
 import {
   buildObjects,
   createsObjectives,
@@ -223,11 +228,14 @@ function Wizard({
   discovery,
   initial,
   edit,
+  exitUrl,
   onSwitch,
 }: {
   discovery: Discovery;
   initial: DeployForm;
   edit?: EditState;
+  /** Where the back link and Cancel lead. */
+  exitUrl: string;
   /** Opens the form instead, with what was entered so far. */
   onSwitch?: (form: DeployForm) => void;
 }) {
@@ -319,6 +327,7 @@ function Wizard({
 
   return (
     <SectionBox
+      backLink={exitUrl}
       title={edit ? t('Edit {{name}}', { name: form.name }) : t('Deploy a model')}
       headerProps={{
         titleSideActions: [
@@ -391,23 +400,26 @@ function Wizard({
         )}
       </Box>
 
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 3 }}>
-        <Button
-          disabled={active === 0}
-          onClick={() => setActive(a => a - 1)}
-          startIcon={<Icon icon="mdi:arrow-left" />}
-        >
-          {t('Back')}
-        </Button>
-        {step !== 'review' && (
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1, mt: 3 }}>
+        <Button onClick={() => history.push(exitUrl)}>{t('Cancel')}</Button>
+        <Box sx={{ display: 'flex', gap: 1 }}>
           <Button
-            variant="contained"
-            onClick={() => goTo(active + 1)}
-            endIcon={<Icon icon="mdi:arrow-right" />}
+            disabled={active === 0}
+            onClick={() => setActive(a => a - 1)}
+            startIcon={<Icon icon="mdi:arrow-left" />}
           >
-            {t('Next')}
+            {t('Back')}
           </Button>
-        )}
+          {step !== 'review' && (
+            <Button
+              variant="contained"
+              onClick={() => goTo(active + 1)}
+              endIcon={<Icon icon="mdi:arrow-right" />}
+            >
+              {t('Next')}
+            </Button>
+          )}
+        </Box>
       </Box>
     </SectionBox>
   );
@@ -417,7 +429,12 @@ function CreateWizard({ discovery }: { discovery: Discovery }) {
   const location = useLocation();
   const defaultNamespace = useDefaultNamespace();
   const [initial] = React.useState(() => initialForm(location.search, defaultNamespace, discovery));
-  return <Wizard discovery={discovery} initial={initial} />;
+  // Opened from a catalog entry, the wizard leads back to it.
+  const [exitUrl] = React.useState(() => {
+    const cache = new URLSearchParams(location.search).get('cache');
+    return cache ? catalogEntryUrl(cache) : Router.createRouteURL(PAGES.endpoints.name);
+  });
+  return <Wizard discovery={discovery} initial={initial} exitUrl={exitUrl} />;
 }
 
 export function DeployWizardPage() {
@@ -442,11 +459,14 @@ function EditForm({
   discovery,
   initial,
   edit,
+  exitUrl,
   onSwitch,
 }: {
   discovery: Discovery;
   initial: DeployForm;
   edit: EditState;
+  /** Where the back link and Cancel lead. */
+  exitUrl: string;
   /** Opens the wizard instead, with what was entered so far. */
   onSwitch: (form: DeployForm) => void;
 }) {
@@ -474,8 +494,11 @@ function EditForm({
     live: edit.live,
   };
 
+  const cancel = () => history.push(exitUrl);
+
   return (
     <SectionBox
+      backLink={exitUrl}
       title={t('Edit {{name}}', { name: form.name })}
       headerProps={{
         titleSideActions: [
@@ -512,7 +535,10 @@ function EditForm({
           {t('Review & save')}
         </Typography>
         {Object.keys(errors).length > 0 ? (
-          <Typography color="error">{t('Fix the highlighted fields above first.')}</Typography>
+          <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
+            <Typography color="error">{t('Fix the highlighted fields above first.')}</Typography>
+            <Button onClick={cancel}>{t('Cancel')}</Button>
+          </Box>
         ) : (
           <EditReview
             live={edit.live}
@@ -521,6 +547,7 @@ function EditForm({
             notes={edit.notes}
             disabledReason={blocked}
             onSaved={() => history.push(endpointUrl(edit.slug, form.namespace, form.name))}
+            onCancel={cancel}
           />
         )}
       </Box>
@@ -621,11 +648,14 @@ function EditWizard({
     setState(null);
   };
 
-  const back = () => history.push(endpointUrl(slug, namespace, name));
+  const exitUrl = endpointUrl(slug, namespace, name);
   if (!state) {
     if (isNotFound(item.error)) {
       return (
-        <SectionBox title={t('Edit {{name}}', { name })}>
+        <SectionBox
+          title={t('Edit {{name}}', { name })}
+          backLink={Router.createRouteURL(PAGES.endpoints.name)}
+        >
           <EmptyState
             icon="mdi:file-question-outline"
             title={t('Endpoint {{ns}}/{{name}} was not found', { ns: namespace, name })}
@@ -636,12 +666,17 @@ function EditWizard({
     }
     if (item.error && !item.data) {
       return (
-        <SectionBox title={t('Edit {{name}}', { name })}>
+        <SectionBox title={t('Edit {{name}}', { name })} backLink={exitUrl}>
           <ErrorState error={item.error} onRetry={item.refetch} />
         </SectionBox>
       );
     }
-    return <LoadingState title={t('Loading endpoint…')} />;
+    return (
+      <>
+        <BackLink to={exitUrl} />
+        <LoadingState title={t('Loading endpoint…')} />
+      </>
+    );
   }
   if (state.blocked) {
     return (
@@ -651,7 +686,11 @@ function EditWizard({
           title={t('This endpoint cannot be edited with the form')}
           description={t(state.blocked)}
           action={
-            <Button variant="outlined" startIcon={<Icon icon="mdi:arrow-left" />} onClick={back}>
+            <Button
+              variant="outlined"
+              startIcon={<Icon icon="mdi:arrow-left" />}
+              onClick={() => history.push(exitUrl)}
+            >
               {t('Back to the endpoint')}
             </Button>
           }
@@ -690,6 +729,7 @@ function EditWizard({
         discovery={discovery}
         initial={initial}
         edit={state}
+        exitUrl={exitUrl}
         onSwitch={switchTo('form')}
       />
     ) : (
@@ -698,6 +738,7 @@ function EditWizard({
         discovery={discovery}
         initial={initial}
         edit={state}
+        exitUrl={exitUrl}
         onSwitch={switchTo('wizard')}
       />
     );

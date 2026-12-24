@@ -232,7 +232,7 @@ function RoutingPanel() {
 function Overview({ discovery }: { discovery: Discovery }) {
   const history = useHistory();
   const state = useDiscovery();
-  const { endpoints, notInstalled } = useEndpoints();
+  const { endpoints, notInstalled, errors } = useEndpoints();
   const counts = healthCounts(endpoints);
   const fleet = useGpuFleet({ withMetrics: false });
   const efficiency = useEfficiency('1h');
@@ -257,7 +257,7 @@ function Overview({ discovery }: { discovery: Discovery }) {
                   n: gpu.nodes,
                 })
           }
-          status={platformStatus(counts, notInstalled)}
+          status={platformStatus(counts, notInstalled, errors.length > 0)}
           actions={
             <>
               <DocsDrawer

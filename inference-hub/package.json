@@ -1,6 +1,6 @@
 {
   "name": "inference-hub",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Inference Hub: an AI/LLM platform experience for Headlamp covering KServe, llm-d, the Gateway API Inference Extension, vLLM and the NVIDIA GPU Operator",
   "keywords": [
     "headlamp",
@@ -33,6 +33,134 @@
     "extraDist": {
       "LICENSE": "LICENSE",
       "NOTICE": "NOTICE"
+    },
+    "settingsSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "refreshSeconds": {
+          "type": "integer",
+          "title": "Refresh interval",
+          "description": "How often live data is refreshed, in seconds.",
+          "minimum": 5,
+          "default": 15
+        },
+        "features": {
+          "type": "object",
+          "title": "Features",
+          "additionalProperties": false,
+          "properties": {
+            "playground": {
+              "type": "boolean",
+              "title": "Playground",
+              "description": "Chat with endpoints through the Kubernetes service proxy.",
+              "default": true
+            },
+            "askModel": {
+              "type": "boolean",
+              "title": "Ask a model",
+              "description": "Send a diagnosis to a model running in the cluster.",
+              "default": true
+            },
+            "podMetricsScrape": {
+              "type": "boolean",
+              "title": "Pod metrics",
+              "description": "Read the metrics of vLLM pods when Prometheus is not available.",
+              "default": true
+            },
+            "nodeGpuSection": {
+              "type": "boolean",
+              "title": "GPU section on nodes",
+              "description": "Show the GPUs on the details page of a node.",
+              "default": true
+            },
+            "podAiSection": {
+              "type": "boolean",
+              "title": "AI workload section on pods",
+              "description": "Show the AI workload on the details page of a pod.",
+              "default": true
+            }
+          }
+        },
+        "clusters": {
+          "type": "object",
+          "title": "Clusters",
+          "description": "Settings per cluster, by cluster name.",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "defaultNamespace": {
+                "type": "string",
+                "title": "Default namespace",
+                "description": "Selected first in the pages and the deploy wizard."
+              },
+              "prometheus": {
+                "type": "object",
+                "required": [
+                  "mode"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "title": "Prometheus",
+                    "enum": [
+                      "auto",
+                      "service",
+                      "url",
+                      "off"
+                    ],
+                    "default": "auto"
+                  },
+                  "service": {
+                    "type": "object",
+                    "required": [
+                      "namespace",
+                      "name",
+                      "port"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "namespace": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "port": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 65535
+                      },
+                      "scheme": {
+                        "type": "string",
+                        "enum": [
+                          "http",
+                          "https"
+                        ]
+                      },
+                      "pathPrefix": {
+                        "type": "string",
+                        "description": "Path in front of /api/v1, for example /prometheus."
+                      }
+                    }
+                  },
+                  "url": {
+                    "type": "string",
+                    "description": "Address reached from the browser, not through the cluster."
+                  },
+                  "orgId": {
+                    "type": "string",
+                    "description": "Tenant header for Mimir or Cortex."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "scripts": {
