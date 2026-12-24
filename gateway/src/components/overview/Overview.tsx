@@ -48,7 +48,14 @@ import {
   tallyCondition,
 } from '../../utils/conditions';
 import { asArray, asRecord, asString } from '../../utils/objects';
-import { AttentionItem, collectAttention } from '../../utils/problems';
+import {
+  AttentionItem,
+  CLEAR_STATUS,
+  collectAttention,
+  isUnreadable,
+  Visibility,
+  visibilityOf,
+} from '../../utils/problems';
 import { refKey, uniqueRouteBackends } from '../../utils/refs';
 import { controllerLabel, newResource } from '../../utils/templates';
 import { RefLink } from '../common/RefLink';
@@ -191,11 +198,14 @@ function Header({
   availability,
   issues,
   loading,
+  visibility,
   refresh,
 }: {
   availability: Availability;
   issues: AttentionItem[];
   loading: boolean;
+  /** Without issues, the status is "Healthy" only when everything could be read. */
+  visibility: Visibility;
   refresh: () => void;
 }) {
   const errors = issues.filter(issue => issue.level === 'error').length;
@@ -204,7 +214,7 @@ function Header({
   const status = loading
     ? 'Loading…'
     : issues.length === 0
-    ? 'Healthy'
+    ? CLEAR_STATUS[visibility]
     : [
         errors ? `${errors} error${errors === 1 ? '' : 's'}` : '',
         warnings ? `${warnings} warning${warnings === 1 ? '' : 's'}` : '',
@@ -257,15 +267,17 @@ function Header({
             icon={
               loading
                 ? 'mdi:progress-clock'
-                : issues.length === 0
+                : issues.length > 0
+                ? 'mdi:alert-circle'
+                : visibility === 'full'
                 ? 'mdi:check-circle'
-                : 'mdi:alert-circle'
+                : 'mdi:help-circle'
             }
             width={18}
           />
         }
         label={status}
-        color={loading ? 'default' : tone}
+        color={loading || (issues.length === 0 && visibility !== 'full') ? 'default' : tone}
         variant="outlined"
         sx={{ fontWeight: 600 }}
       />
@@ -354,6 +366,8 @@ interface Stat {
   icon: string;
   tone: Tone;
   to?: string;
+  /** The user may not read the list behind it. */
+  unread?: boolean;
 }
 
 function StatCard({ stat }: { stat: Stat }) {
@@ -365,13 +379,13 @@ function StatCard({ stat }: { stat: Stat }) {
           {stat.label}
         </Typography>
         <Typography variant="h4" component="div" sx={{ fontWeight: 700, lineHeight: 1.25 }}>
-          {stat.value}
+          {stat.unread ? '—' : stat.value}
         </Typography>
         <Typography variant="caption" color="text.secondary" component="div" noWrap>
-          {stat.caption}
+          {stat.unread ? 'Unavailable' : stat.caption}
         </Typography>
       </Box>
-      <IconBadge icon={stat.icon} tone={stat.tone} />
+      <IconBadge icon={stat.icon} tone={stat.unread ? 'neutral' : stat.tone} />
     </>
   );
   const sx = {
@@ -419,7 +433,15 @@ function healthCaption(objects: KubeJson[], healthyWord: string): { caption: str
 // Needs attention
 // ---------------------------------------------------------------------------------------------
 
-function IssueList({ issues, loading }: { issues: AttentionItem[]; loading: boolean }) {
+function IssueList({
+  issues,
+  loading,
+  visibility,
+}: {
+  issues: AttentionItem[];
+  loading: boolean;
+  visibility: Visibility;
+}) {
   if (loading) {
     return (
       <Typography variant="body2" color="text.secondary">
@@ -428,13 +450,23 @@ function IssueList({ issues, loading }: { issues: AttentionItem[]; loading: bool
     );
   }
   if (issues.length === 0) {
+    const complete = visibility === 'full';
     return (
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, py: 2 }}>
-        <IconBadge icon="mdi:check-circle-outline" tone="success" />
+        <IconBadge
+          icon={complete ? 'mdi:check-circle-outline' : 'mdi:help-circle-outline'}
+          tone={complete ? 'success' : 'neutral'}
+        />
         <Box>
-          <Typography variant="subtitle2">Nothing needs attention</Typography>
+          <Typography variant="subtitle2">
+            {complete ? 'Nothing needs attention' : CLEAR_STATUS[visibility]}
+          </Typography>
           <Typography variant="body2" color="text.secondary">
-            Every resource is accepted and every reference resolves.
+            {complete
+              ? 'Every resource is accepted and every reference resolves.'
+              : visibility === 'partial'
+              ? 'Only what your user may read was checked.'
+              : 'Nothing could be read, so nothing was checked.'}
           </Typography>
         </Box>
       </Box>
@@ -947,7 +979,11 @@ function InventoryGroup({
 // Dashboard
 // ---------------------------------------------------------------------------------------------
 
-function buildStats(byKind: Map<string, KubeJson[] | null>, issues: AttentionItem[]): Stat[] {
+function buildStats(
+  byKind: Map<string, KubeJson[] | null>,
+  issues: AttentionItem[],
+  unread: (kind: KindName) => boolean
+): Stat[] {
   const list = (kind: KindName) => byKind.get(kind) || [];
   const ready = (kinds: KindName[]) => kinds.every(kind => byKind.get(kind) !== null);
   const loaded = (isReady: boolean, value: React.ReactNode) => (isReady ? value : '…');
@@ -989,6 +1025,7 @@ function buildStats(byKind: Map<string, KubeJson[] | null>, issues: AttentionIte
   return [
     {
       id: 'gateways',
+      unread: unread('Gateway'),
       label: 'Gateways',
       icon: kindInfo('Gateway').icon,
       tone: gatewayHealth.tone,
@@ -998,6 +1035,7 @@ function buildStats(byKind: Map<string, KubeJson[] | null>, issues: AttentionIte
     },
     {
       id: 'listeners',
+      unread: unread('Gateway'),
       label: 'Listeners',
       icon: 'mdi:ear-hearing',
       tone: 'info',
@@ -1007,6 +1045,7 @@ function buildStats(byKind: Map<string, KubeJson[] | null>, issues: AttentionIte
     },
     {
       id: 'routes',
+      unread: ROUTE_KINDS.some(unread),
       label: 'Routes',
       icon: kindInfo('HTTPRoute').icon,
       tone: routeHealth.tone,
@@ -1019,6 +1058,7 @@ function buildStats(byKind: Map<string, KubeJson[] | null>, issues: AttentionIte
     },
     {
       id: 'backends',
+      unread: ROUTE_KINDS.some(unread),
       label: 'Backends',
       icon: 'mdi:server-network',
       tone: brokenBackends > 0 ? 'error' : 'primary',
@@ -1027,6 +1067,7 @@ function buildStats(byKind: Map<string, KubeJson[] | null>, issues: AttentionIte
     },
     {
       id: 'policies',
+      unread: unread('ReferenceGrant') || unread('BackendTLSPolicy'),
       label: 'Grants and policies',
       icon: kindInfo('ReferenceGrant').icon,
       tone: deniedRefs > 0 ? 'error' : 'primary',
@@ -1078,7 +1119,19 @@ function Dashboard({ availability, refresh }: { availability: Availability; refr
       }),
     [allObjects, data, classes]
   );
-  const stats = React.useMemo(() => buildStats(byKind, issues), [byKind, issues]);
+  const stats = React.useMemo(
+    () =>
+      buildStats(byKind, issues, kind =>
+        isUnreadable({ items: data.json(kind), error: data.error(kind) })
+      ),
+    [byKind, issues, data]
+  );
+  const visibility = visibilityOf(
+    [
+      ...KINDS.filter(info => !!availability.kinds[info.kind]).map(info => info.kind),
+      'Service' as const,
+    ].map(kind => ({ items: data.json(kind), error: data.error(kind) }))
+  );
   const forbidden = forbiddenKinds(data, availability);
   const errorCount = issues.filter(issue => issue.level === 'error').length;
 
@@ -1096,6 +1149,7 @@ function Dashboard({ availability, refresh }: { availability: Availability; refr
         availability={availability}
         issues={issues}
         loading={data.loading}
+        visibility={visibility}
         refresh={refresh}
       />
 
@@ -1143,7 +1197,7 @@ function Dashboard({ availability, refresh }: { availability: Availability; refr
             )
           }
         >
-          <IssueList issues={issues} loading={data.loading} />
+          <IssueList issues={issues} loading={data.loading} visibility={visibility} />
         </Panel>
         <Panel title="Condition health" icon="mdi:heart-pulse">
           <HealthPanel objects={allObjects} />

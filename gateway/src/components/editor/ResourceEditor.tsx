@@ -352,7 +352,7 @@ export function ResourceEditor({
         </DialogContent>
 
         <DialogActions sx={{ px: 3, py: 1.5 }}>
-          <Button onClick={requestClose} color="secondary" disabled={applying}>
+          <Button onClick={requestClose} disabled={applying}>
             Cancel
           </Button>
           <Box sx={{ flexGrow: 1 }} />

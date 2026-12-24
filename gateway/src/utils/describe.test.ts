@@ -10,7 +10,7 @@ import {
   describeListener,
   describeSelector,
 } from './describe';
-import { attentionFor, collectAttention } from './problems';
+import { attentionFor, collectAttention, visibilityOf } from './problems';
 import { parentStatusFor, resolveParentRef } from './refs';
 
 const V1 = `${GATEWAY_GROUP}/v1`;
@@ -364,5 +364,18 @@ describe('attention items', () => {
       'warning:Gateway:Accepted, degraded',
       'warning:TCPRoute:Not attached',
     ]);
+  });
+});
+
+describe('visibilityOf', () => {
+  const read = { items: [], error: null };
+  const forbidden = { items: [], error: { status: 403 } };
+
+  it('is only full when no list failed', () => {
+    expect(visibilityOf([read, { items: null, error: null }])).toBe('full');
+    expect(visibilityOf([read, forbidden])).toBe('partial');
+    expect(visibilityOf([forbidden, forbidden])).toBe('none');
+    // Read in some of the allowed namespaces.
+    expect(visibilityOf([{ items: [{}], error: { status: 403 } }])).toBe('partial');
   });
 });
