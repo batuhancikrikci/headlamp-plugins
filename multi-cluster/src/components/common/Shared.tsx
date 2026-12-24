@@ -382,10 +382,13 @@ export interface Stat {
   icon: string;
   tone: Tone;
   to?: string;
+  /** The user may not read the list behind it. */
+  unread?: boolean;
 }
 
 /** KPI card; clickable when `to` is set. */
 export function StatCard({ stat }: { stat: Stat }) {
+  const { t } = useText();
   const history = useHistory();
   const content = (
     <>
@@ -394,13 +397,13 @@ export function StatCard({ stat }: { stat: Stat }) {
           {stat.label}
         </Typography>
         <Typography variant="h4" component="div" sx={{ fontWeight: 700, lineHeight: 1.25 }}>
-          {stat.value}
+          {stat.unread ? '—' : stat.value}
         </Typography>
         <Typography variant="caption" color="text.secondary" component="div">
-          {stat.caption}
+          {stat.unread ? t('Unavailable') : stat.caption}
         </Typography>
       </Box>
-      <IconBadge icon={stat.icon} tone={stat.tone} />
+      <IconBadge icon={stat.icon} tone={stat.unread ? 'neutral' : stat.tone} />
     </>
   );
   const sx = {

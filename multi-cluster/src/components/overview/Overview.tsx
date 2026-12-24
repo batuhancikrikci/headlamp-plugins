@@ -71,11 +71,15 @@ import { listURL, sectionURL } from '../common/Views';
 import { GUIDED_FLOWS } from '../editing';
 import {
   argoCounts,
+  CLEAR_STATUS,
   collectIssues,
   Issue,
+  isUnreadable,
   kindHealthCounts,
   placementSummary,
   policyCounts,
+  Visibility,
+  visibilityOf,
 } from './overview';
 import { PlatformReadiness } from './PlatformReadiness';
 
@@ -83,10 +87,13 @@ function HubHeader({
   cm,
   issues,
   loading,
+  visibility,
 }: {
   cm?: ClusterManagerJson;
   issues: Issue[];
   loading: boolean;
+  /** Without issues, the status is "Healthy" only when everything could be read. */
+  visibility: Visibility;
 }) {
   const { t } = useText();
   const errors = issues.filter(i => i.severity === 'error').length;
@@ -96,7 +103,7 @@ function HubHeader({
   const status = loading
     ? t('Loading…')
     : issues.length === 0
-    ? t('Healthy')
+    ? t(CLEAR_STATUS[visibility])
     : [
         errors ? t('{{count}} error(s)', { count: errors }) : '',
         warnings ? t('{{count}} warning(s)', { count: warnings }) : '',
@@ -152,10 +159,19 @@ function HubHeader({
       </Box>
       <Chip
         icon={
-          <Icon icon={issues.length === 0 ? 'mdi:check-circle' : 'mdi:alert-circle'} width={18} />
+          <Icon
+            icon={
+              issues.length > 0
+                ? 'mdi:alert-circle'
+                : visibility === 'full'
+                ? 'mdi:check-circle'
+                : 'mdi:help-circle'
+            }
+            width={18}
+          />
         }
         label={status}
-        color={loading ? 'default' : tone}
+        color={loading || (issues.length === 0 && visibility !== 'full') ? 'default' : tone}
         variant="outlined"
         sx={{ fontWeight: 600 }}
       />
@@ -163,16 +179,26 @@ function HubHeader({
   );
 }
 
-function IssueList({ issues }: { issues: Issue[] }) {
+function IssueList({ issues, visibility = 'full' }: { issues: Issue[]; visibility?: Visibility }) {
   const { t } = useText();
   if (issues.length === 0) {
+    const complete = visibility === 'full';
     return (
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, py: 2 }}>
-        <IconBadge icon="mdi:check-circle-outline" tone="success" />
+        <IconBadge
+          icon={complete ? 'mdi:check-circle-outline' : 'mdi:help-circle-outline'}
+          tone={complete ? 'success' : 'neutral'}
+        />
         <Box>
-          <Typography variant="subtitle2">{t('Nothing needs attention')}</Typography>
+          <Typography variant="subtitle2">
+            {complete ? t('Nothing needs attention') : t(CLEAR_STATUS[visibility])}
+          </Typography>
           <Typography variant="body2" color="text.secondary">
-            {t('Clusters, add-ons, placements and workloads look healthy.')}
+            {complete
+              ? t('Clusters, add-ons, placements and workloads look healthy.')
+              : visibility === 'partial'
+              ? t('Only what your user may read was checked.')
+              : t('Nothing could be read, so nothing was checked.')}
           </Typography>
         </Box>
       </Box>
@@ -536,7 +562,7 @@ function InventoryRow({
         })
       : t('This kind is not installed');
   const fullTooltip =
-    available && list.error && !list.items
+    available && isUnreadable(list)
       ? t('Your user cannot list {{kind}}', { kind: info.kind })
       : tooltip;
   return (
@@ -722,9 +748,20 @@ function Dashboard({ availability }: { availability: Availability }) {
   ).length;
   const failedSubs = issues.filter(i => i.kind === 'Subscription').length;
   const loading = clusters.items === null;
-  const forbidden = [clusters, placements, works].some(
-    l => !!l.error && !l.items && (l.error as { status?: number }).status === 403
-  );
+  const lists = [
+    clusterManagers,
+    clusters,
+    csrs,
+    mcas,
+    placements,
+    works,
+    replicaSets,
+    subscriptions,
+    argoApps,
+    policies,
+  ].filter(l => !l.missing);
+  const visibility = visibilityOf(lists);
+  const forbidden = lists.some(l => (l.error as { status?: number } | null)?.status === 403);
   const loaded = (ready: boolean, value: React.ReactNode) => (ready ? value : '…');
   const errorCount = issues.filter(i => i.severity === 'error').length;
 
@@ -734,6 +771,7 @@ function Dashboard({ availability }: { availability: Availability }) {
   const stats: Stat[] = [
     {
       id: 'clusters',
+      unread: isUnreadable(clusters),
       label: t('Managed clusters'),
       icon: 'mdi:server-network',
       tone: counts.unavailable + counts.unknown > 0 ? 'warning' : 'success',
@@ -758,6 +796,7 @@ function Dashboard({ availability }: { availability: Availability }) {
       : [
           {
             id: 'placements',
+            unread: isUnreadable(placements),
             label: t('Placements'),
             icon: 'mdi:target',
             tone: 'primary' as Tone,
@@ -771,6 +810,7 @@ function Dashboard({ availability }: { availability: Availability }) {
       : [
           {
             id: 'works',
+            unread: isUnreadable(works),
             label: t('ManifestWorks'),
             icon: 'mdi:package-variant-closed',
             tone: (failedWorks > 0 ? 'error' : 'primary') as Tone,
@@ -785,6 +825,7 @@ function Dashboard({ availability }: { availability: Availability }) {
       : [
           {
             id: 'subscriptions',
+            unread: isUnreadable(subscriptions),
             label: t('Subscriptions'),
             icon: 'mdi:apps',
             tone: (failedSubs > 0 ? 'error' : 'primary') as Tone,
@@ -799,6 +840,7 @@ function Dashboard({ availability }: { availability: Availability }) {
       : [
           {
             id: 'addons',
+            unread: isUnreadable(mcas),
             label: t('Add-on installations'),
             icon: 'mdi:puzzle-check-outline',
             tone: 'info' as Tone,
@@ -812,6 +854,7 @@ function Dashboard({ availability }: { availability: Availability }) {
       : [
           {
             id: 'policies',
+            unread: isUnreadable(policies),
             label: t('Policies'),
             icon: 'mdi:shield-check-outline',
             tone: (gov.nonCompliant > 0
@@ -832,6 +875,7 @@ function Dashboard({ availability }: { availability: Availability }) {
       : [
           {
             id: 'argo',
+            unread: isUnreadable(argoApps),
             label: t('Argo CD applications'),
             icon: 'mdi:rocket-launch-outline',
             tone: (argo.degraded > 0
@@ -855,7 +899,7 @@ function Dashboard({ availability }: { availability: Availability }) {
 
   return (
     <Box sx={{ display: 'grid', gap: 2, px: { xs: 1, md: 2 }, pt: 2, pb: 8 }}>
-      <HubHeader cm={cm} issues={issues} loading={loading} />
+      <HubHeader cm={cm} issues={issues} loading={loading} visibility={visibility} />
       {!isHub(availability) && (
         <Alert severity="info">
           {t(
@@ -883,7 +927,7 @@ function Dashboard({ availability }: { availability: Availability }) {
       </Box>
       <TwoColumns>
         <Panel title={t('Cluster health')} icon="mdi:server-network">
-          {clusters.error && !clusters.items ? (
+          {isUnreadable(clusters) ? (
             <ErrorState error={clusters.error} what={t('managed clusters')} />
           ) : loading ? (
             <CircularProgress size={20} />
@@ -904,7 +948,7 @@ function Dashboard({ availability }: { availability: Availability }) {
             )
           }
         >
-          <IssueList issues={issues} />
+          <IssueList issues={issues} visibility={visibility} />
         </Panel>
       </TwoColumns>
       <TwoColumns>
@@ -946,7 +990,7 @@ function Dashboard({ availability }: { availability: Availability }) {
       </TwoColumns>
       {!policies.missing && (
         <Panel title={t('Governance')} icon="mdi:shield-check-outline">
-          {policies.error && !policies.items ? (
+          {isUnreadable(policies) ? (
             <ErrorState error={policies.error} what={t('policies')} />
           ) : policies.items === null ? (
             <CircularProgress size={20} />
@@ -994,7 +1038,7 @@ function Dashboard({ availability }: { availability: Availability }) {
       )}
       {!argoApps.missing && (
         <Panel title={t('Argo CD applications')} icon="mdi:rocket-launch-outline">
-          {argoApps.error && !argoApps.items ? (
+          {isUnreadable(argoApps) ? (
             <ErrorState error={argoApps.error} what={t('Argo CD applications')} />
           ) : argoApps.items === null ? (
             <CircularProgress size={20} />
