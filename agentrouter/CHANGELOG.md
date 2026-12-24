@@ -4,6 +4,17 @@ All notable changes to the Agent Router plugin are documented here. The format f
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the plugin uses
 [semantic versioning](https://semver.org/).
 
+## [0.3.3] — unreleased
+
+### Fixed
+
+- For a user who may not read every kind, the dashboard said "Healthy" and "Nothing needs
+  attention". It now says "No issues found" when only a part could be read and "Unknown" when
+  nothing could, and the note about kinds that could not be listed is shown again.
+- The Cancel button of the create and edit dialogs could not be read on a dark theme: its text had
+  almost the colour of the dialog.
+- The guided setup dialog has a Cancel button; before, only the X in its corner closed it.
+
 ## [0.3.2] — 2026-12-10
 
 ### Fixed

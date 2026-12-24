@@ -31,7 +31,17 @@ import {
   WithVersionDiscovery,
 } from '../../utils/versionDiscovery';
 import { formatRelativeTime, PluginResourceLink, SchemaChip } from '../common/SharedComponents';
-import { collectIssues, HealthCounts, healthCounts, Issue, providerMix } from './overview';
+import {
+  CLEAR_STATUS,
+  collectIssues,
+  HealthCounts,
+  healthCounts,
+  Issue,
+  isUnreadable,
+  providerMix,
+  Visibility,
+  visibilityOf,
+} from './overview';
 import { QuotaUsagePanel, TokenUsagePanel } from './TokenUsage';
 
 // ─── Types & building blocks ────────────────────────────────────────────────
@@ -184,10 +194,13 @@ function Header({
   issues,
   versions,
   installed,
+  visibility,
 }: {
   issues: Issue[];
   versions: string[];
   installed: boolean;
+  /** Without issues, the status is "Healthy" only when everything could be read. */
+  visibility: Visibility;
 }) {
   const errors = issues.filter(i => i.severity === 'error').length;
   const warnings = issues.length - errors;
@@ -195,7 +208,7 @@ function Header({
   const status = !installed
     ? 'CRDs not installed'
     : issues.length === 0
-    ? 'Healthy'
+    ? CLEAR_STATUS[visibility]
     : [
         errors ? `${errors} error${errors === 1 ? '' : 's'}` : '',
         warnings ? `${warnings} warning${warnings === 1 ? '' : 's'}` : '',
@@ -236,13 +249,19 @@ function Header({
       <Chip
         icon={
           <Icon
-            icon={installed && issues.length === 0 ? 'mdi:check-circle' : 'mdi:alert-circle'}
+            icon={
+              !installed || issues.length > 0
+                ? 'mdi:alert-circle'
+                : visibility === 'full'
+                ? 'mdi:check-circle'
+                : 'mdi:help-circle'
+            }
             width={18}
             height={18}
           />
         }
         label={status}
-        color={tone}
+        color={installed && issues.length === 0 && visibility !== 'full' ? 'default' : tone}
         variant="outlined"
         sx={{ fontWeight: 600 }}
       />
@@ -307,15 +326,33 @@ function StatCard({ summary }: { summary: KindSummary }) {
 
 // ─── Needs attention ────────────────────────────────────────────────────────
 
-function IssueList({ issues, summaries }: { issues: Issue[]; summaries: KindSummary[] }) {
+function IssueList({
+  issues,
+  summaries,
+  visibility,
+}: {
+  issues: Issue[];
+  summaries: KindSummary[];
+  visibility: Visibility;
+}) {
   if (issues.length === 0) {
+    const complete = visibility === 'full';
     return (
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, py: 2 }}>
-        <IconBadge icon="mdi:check-circle-outline" tone="success" />
+        <IconBadge
+          icon={complete ? 'mdi:check-circle-outline' : 'mdi:help-circle-outline'}
+          tone={complete ? 'success' : 'neutral'}
+        />
         <Box>
-          <Typography variant="subtitle2">Nothing needs attention</Typography>
+          <Typography variant="subtitle2">
+            {complete ? 'Nothing needs attention' : CLEAR_STATUS[visibility]}
+          </Typography>
           <EmptyText>
-            Every resource is accepted by the controller and all references resolve.
+            {complete
+              ? 'Every resource is accepted by the controller and all references resolve.'
+              : visibility === 'partial'
+              ? 'Only what your user may read was checked.'
+              : 'Nothing could be read, so nothing was checked.'}
           </EmptyText>
         </Box>
       </Box>
@@ -781,7 +818,8 @@ function DashboardContent() {
     [routes, backends, securityPolicies, mcpRoutes, quotas, configs]
   );
   const errorCount = issues.filter(i => i.severity === 'error').length;
-  const incomplete = installed && summaries.some(s => !!s.error && s.items === null);
+  const visibility = visibilityOf(summaries);
+  const incomplete = installed && summaries.some(isUnreadable);
 
   const twoColumns = {
     display: 'grid',
@@ -793,7 +831,7 @@ function DashboardContent() {
   return (
     // Bottom padding keeps the last panel clear of the window edge.
     <Box sx={{ display: 'grid', gap: 2, px: { xs: 1, md: 2 }, pt: 2, pb: 8 }}>
-      <Header issues={issues} versions={versions} installed={installed} />
+      <Header issues={issues} versions={versions} installed={installed} visibility={visibility} />
 
       {!installed && (
         <Alert severity="warning">
@@ -803,8 +841,8 @@ function DashboardContent() {
       )}
       {incomplete && (
         <Alert severity="warning">
-          Some resource types could not be listed (missing permissions or CRDs), so parts of this
-          overview are incomplete.
+          Some resource types could not be listed (for example because of missing permissions), so
+          parts of this overview are incomplete.
         </Alert>
       )}
 
@@ -834,7 +872,7 @@ function DashboardContent() {
             )
           }
         >
-          <IssueList issues={issues} summaries={summaries} />
+          <IssueList issues={issues} summaries={summaries} visibility={visibility} />
         </Panel>
         <Panel title="Resource health" icon="mdi:heart-pulse">
           <ResourceHealth summaries={summaries} />
